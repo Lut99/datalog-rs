@@ -12,67 +12,20 @@
 //!   Defines the datalog-with-negation AST.
 //
 
-// Define the visiting modules
-#[cfg(feature = "visit")]
-pub mod visit;
-#[cfg(feature = "visit-mut")]
-pub mod visit_mut;
-
 // Imports
 use std::fmt::{Display, Formatter, Result as FResult};
 
-pub use ast_toolkit::punctuated::Punctuated;
+pub use ast_toolkit2::loc::Loc;
+use ast_toolkit2::loc::Located;
+use ast_toolkit2::nibble::Parsable;
+pub use ast_toolkit2::punct::Punctuated;
 #[cfg(feature = "macros")]
-pub use ast_toolkit::punctuated::punct;
-#[cfg(feature = "railroad")]
-use ast_toolkit::railroad::{ToDelimNode, ToNode, ToNonTerm, railroad as rr};
-use ast_toolkit::span::SpannableBytes;
-pub use ast_toolkit::span::{Span, Spanning as _};
-use ast_toolkit::tokens::{utf8_delim, utf8_token};
-use better_derive::{Debug, Eq, Hash, Ord, PartialEq, PartialOrd};
+pub use ast_toolkit2::punct::punct;
+use ast_toolkit2::tree::Node;
+use ast_toolkit2::visit::{Visit, VisitMut};
 // Re-export the derive macro
 #[cfg(feature = "macros")]
 pub use datalog_macros::datalog;
-use enum_debug::EnumDebug;
-
-
-/***** LIBRARY FUNCTIONS *****/
-/// Generates a static railroad diagram of the $Datalog^\neg$ AST.
-///
-/// This simply wraps [`Spec`] and calls [`ToNode::railroad()`] on it.
-///
-/// # Returns
-/// - A [`railroad::Diagram`] that represents the generated diagram.
-#[cfg(feature = "railroad")]
-#[inline]
-pub fn diagram() -> rr::Diagram<rr::VerticalGrid<Box<dyn rr::Node>>> {
-    ast_toolkit::railroad::diagram!(
-        Spec::<()> as "Spec",
-    )
-}
-
-/// Generates a static railroad diagram of the $Datalog^\neg$ AST to a location of your choice.
-///
-/// This simply wraps [`Spec`] and calls [`ToNode::railroad()`] on it.
-///
-/// # Arguments
-/// - `path`: The path to generate the file.
-///
-/// # Errors
-/// This function may error if it failed to write the file.
-#[cfg(feature = "railroad")]
-pub fn diagram_to_path(path: impl AsRef<std::path::Path>) -> Result<(), std::io::Error> {
-    // Generate the diagram
-    let mut diagram: rr::Diagram<_> = diagram();
-    diagram.add_element(rr::svg::Element::new("style").set("type", "text/css").text(rr::DEFAULT_CSS));
-
-    // Write it to a file
-    let path: &std::path::Path = path.as_ref();
-    std::fs::write(path, diagram.to_string())
-}
-
-
-
 
 
 /***** LIBRARY *****/
@@ -83,14 +36,13 @@ pub fn diagram_to_path(path: impl AsRef<std::path::Path>) -> Result<(), std::io:
 /// foo :- bar, baz(quz).
 /// foo.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-#[cfg_attr(feature = "railroad", derive(ToNonTerm))]
-#[cfg_attr(feature = "railroad", railroad(prefix(::ast_toolkit::railroad)))]
-pub struct Spec<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct Spec {
     /// The list of rules in this program.
-    pub rules: Vec<Rule<S>>,
+    pub rules: Vec<Rule>,
 }
-impl<'s, S: SpannableBytes<'s>> Display for Spec<S> {
+impl Display for Spec {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         for rule in &self.rules {
@@ -110,31 +62,30 @@ impl<'s, S: SpannableBytes<'s>> Display for Spec<S> {
 /// foo :- bar, baz(quz).
 /// foo.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct Rule<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct Rule {
     /// A list of consequents (i.e., instances produced by this rule).
-    pub consequents: Punctuated<Atom<S>, Comma<S>>,
+    pub consequents: Punctuated<Atom, Comma>,
     /// An optional second part that describes the antecedents.
-    pub tail: Option<RuleBody<S>>,
+    pub tail: Option<RuleBody>,
     /// The closing dot after each rule.
-    pub dot: Dot<S>,
+    pub dot: Dot,
 }
-impl<S> Rule<S> {
+impl Rule {
     /// Returns an iterator over the atoms in the rule's consequents and antecedents, if any.
     ///
     /// # Returns
     /// An [`Iterator`] yielding zero or more atoms.
     #[inline]
-    pub fn atoms<'s>(&'s self) -> impl 's + Iterator<Item = &'s Atom<S>> {
-        self.consequents.values().chain(self.tail.iter().flat_map(RuleBody::atoms))
-    }
+    pub fn atoms(&self) -> impl Iterator<Item = &Atom> { self.consequents.values().chain(self.tail.iter().flat_map(RuleBody::atoms)) }
 
     /// Returns an iterator over the atoms in the rule's consequents and antecedents, if any.
     ///
     /// # Returns
     /// An [`Iterator`] yielding zero or more mutable references to atoms.
     #[inline]
-    pub fn atoms_mut<'s>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Atom<S>> {
+    pub fn atoms_mut(&mut self) -> impl Iterator<Item = &mut Atom> {
         self.consequents.values_mut().chain(self.tail.iter_mut().flat_map(RuleBody::atoms_mut))
     }
 
@@ -143,18 +94,16 @@ impl<S> Rule<S> {
     /// # Returns
     /// An [`Iterator`] yielding zero or more antecedents.
     #[inline]
-    pub fn antecedents<'s>(&'s self) -> impl 's + Iterator<Item = &'s Literal<S>> { self.tail.iter().flat_map(|t| t.antecedents.values()) }
+    pub fn antecedents(&self) -> impl Iterator<Item = &Literal> { self.tail.iter().flat_map(|t| t.antecedents.values()) }
 
     /// Returns an iterator over the atoms in the rule's antecedents, if any.
     ///
     /// # Returns
     /// An [`Iterator`] yielding zero or more mutable references to antecedents.
     #[inline]
-    pub fn antecedents_mut<'s>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Literal<S>> {
-        self.tail.iter_mut().flat_map(|t| t.antecedents.values_mut())
-    }
+    pub fn antecedents_mut(&mut self) -> impl Iterator<Item = &mut Literal> { self.tail.iter_mut().flat_map(|t| t.antecedents.values_mut()) }
 }
-impl<'s, S: SpannableBytes<'s>> Display for Rule<S> {
+impl Display for Rule {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         for (i, atom) in self.consequents.values().enumerate() {
@@ -172,19 +121,6 @@ impl<'s, S: SpannableBytes<'s>> Display for Rule<S> {
         Ok(())
     }
 }
-#[cfg(feature = "railroad")]
-impl<S> ToNode for Rule<S> {
-    type Node = rr::Sequence<Box<dyn rr::Node>>;
-
-    #[inline]
-    fn railroad() -> Self::Node {
-        rr::Sequence::new(vec![
-            Box::new(rr::Repeat::new(Atom::<S>::railroad(), Comma::<S>::railroad())),
-            Box::new(rr::Optional::new(RuleBody::<S>::railroad())),
-            Box::new(Dot::<S>::railroad()),
-        ])
-    }
-}
 
 /// Defines the second half of the rule, if any.
 ///
@@ -192,29 +128,30 @@ impl<S> ToNode for Rule<S> {
 /// ```plain
 /// :- foo, bar(baz)
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct RuleBody<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct RuleBody {
     /// The arrow token.
-    pub arrow_token: Arrow<S>,
+    pub arrow_token: Arrow,
     /// The list of antecedents.
-    pub antecedents: Punctuated<Literal<S>, Comma<S>>,
+    pub antecedents: Punctuated<Literal, Comma>,
 }
-impl<S> RuleBody<S> {
+impl RuleBody {
     /// Returns an iterator over the atoms in the rule's antecedents, if any.
     ///
     /// # Returns
     /// An [`Iterator`] yielding zero or more antecedents.
     #[inline]
-    pub fn atoms<'s>(&'s self) -> impl 's + Iterator<Item = &'s Atom<S>> { self.antecedents.values().map(Literal::atom) }
+    pub fn atoms(&self) -> impl Iterator<Item = &Atom> { self.antecedents.values().map(Literal::atom) }
 
     /// Returns an iterator over the atoms in the rule's antecedents, if any.
     ///
     /// # Returns
     /// An [`Iterator`] yielding zero or more mutable references to antecedents.
     #[inline]
-    pub fn atoms_mut<'s>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Atom<S>> { self.antecedents.values_mut().map(Literal::atom_mut) }
+    pub fn atoms_mut(&mut self) -> impl Iterator<Item = &mut Atom> { self.antecedents.values_mut().map(Literal::atom_mut) }
 }
-impl<'s, S: SpannableBytes<'s>> Display for RuleBody<S> {
+impl Display for RuleBody {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         write!(f, " :- ")?;
@@ -230,15 +167,6 @@ impl<'s, S: SpannableBytes<'s>> Display for RuleBody<S> {
         Ok(())
     }
 }
-#[cfg(feature = "railroad")]
-impl<S> ToNode for RuleBody<S> {
-    type Node = rr::Sequence<Box<dyn rr::Node>>;
-
-    #[inline]
-    fn railroad() -> Self::Node {
-        rr::Sequence::new(vec![Box::new(Arrow::<S>::railroad()), Box::new(rr::Repeat::new(Literal::<S>::railroad(), Comma::<S>::railroad()))])
-    }
-}
 
 
 
@@ -250,10 +178,9 @@ impl<S> ToNode for RuleBody<S> {
 /// foo(bar)
 /// not foo
 /// ```
-#[derive(Clone, Debug, EnumDebug, Eq, Hash, PartialEq)]
-#[cfg_attr(feature = "railroad", derive(ToNode))]
-#[cfg_attr(feature = "railroad", railroad(prefix(::ast_toolkit::railroad)))]
-pub enum Literal<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub enum Literal {
     /// Non-negated atom.
     ///
     /// # Syntax
@@ -261,16 +188,16 @@ pub enum Literal<S> {
     /// foo
     /// foo(bar)
     /// ```
-    Atom(Atom<S>),
+    Atom(Atom),
     /// Negated atom.
     ///
     /// # Syntax
     /// ```plain
     /// not foo
     /// ```
-    NegAtom(NegAtom<S>),
+    NegAtom(NegAtom),
 }
-impl<S> Literal<S> {
+impl Literal {
     /// Returns the polarity of the literal.
     ///
     /// # Returns
@@ -281,7 +208,7 @@ impl<S> Literal<S> {
     ///
     /// # Returns
     /// A reference to the [`Atom`] contained within.
-    pub fn atom(&self) -> &Atom<S> {
+    pub fn atom(&self) -> &Atom {
         match self {
             Self::Atom(a) => a,
             Self::NegAtom(na) => &na.atom,
@@ -292,7 +219,7 @@ impl<S> Literal<S> {
     ///
     /// # Returns
     /// A mutable reference to the [`Atom`] contained within.
-    pub fn atom_mut(&mut self) -> &mut Atom<S> {
+    pub fn atom_mut(&mut self) -> &mut Atom {
         match self {
             Self::Atom(a) => a,
             Self::NegAtom(na) => &mut na.atom,
@@ -306,7 +233,7 @@ impl<S> Literal<S> {
     #[inline]
     pub fn is_grounded(&self) -> bool { self.atom().is_grounded() }
 }
-impl<'s, S: SpannableBytes<'s>> Display for Literal<S> {
+impl Display for Literal {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         match self {
@@ -323,16 +250,15 @@ impl<'s, S: SpannableBytes<'s>> Display for Literal<S> {
 /// not foo
 /// not foo(bar)
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-#[cfg_attr(feature = "railroad", derive(ToNode))]
-#[cfg_attr(feature = "railroad", railroad(prefix(::ast_toolkit::railroad)))]
-pub struct NegAtom<S> {
+#[derive(Clone, Debug, Eq, Hash, Node, Located, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct NegAtom {
     /// The not-token.
-    pub not_token: Not<S>,
+    pub not_token: Not,
     /// The atom that was negated.
-    pub atom:      Atom<S>,
+    pub atom:      Atom,
 }
-impl<'s, S: SpannableBytes<'s>> Display for NegAtom<S> {
+impl Display for NegAtom {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         write!(f, "not ")?;
@@ -350,8 +276,8 @@ impl<'s, S: SpannableBytes<'s>> Display for NegAtom<S> {
 /// foo(bar, Baz)
 /// Bar
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub enum Atom<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+pub enum Atom {
     /// It's a Fact.
     ///
     /// # Syntax
@@ -359,16 +285,16 @@ pub enum Atom<S> {
     /// foo
     /// foo(bar, Baz)
     /// ```
-    Fact(Fact<S>),
+    Fact(Fact),
     /// It's a variable.
     ///
     /// # Syntax
     /// ```plain
     /// Bar
     /// ```
-    Var(Ident<S>),
+    Var(Ident),
 }
-impl<S> Atom<S> {
+impl Atom {
     /// Returns whether this atom has any arguments.
     ///
     /// If true, implies [`Atom::is_grounded`] will also return true.
@@ -388,9 +314,9 @@ impl<S> Atom<S> {
     /// # Returns
     /// Some [`Iterator`] over [`Atom`] (references).
     #[inline]
-    pub fn args<'s>(&'s self) -> impl 's + Iterator<Item = &'s Self> {
+    pub fn args(&self) -> impl Iterator<Item = &Self> {
         match self {
-            Self::Fact(f) => Some(f.args.iter().flat_map(|t| t.args.values())).into_iter().flatten(),
+            Self::Fact(f) => Some(f.args.iter().flat_map(|t| t.args.content.values())).into_iter().flatten(),
             Self::Var(_) => None.into_iter().flatten(),
         }
     }
@@ -400,9 +326,9 @@ impl<S> Atom<S> {
     /// # Returns
     /// Some [`Iterator`] over [`Atom`] (mutable references).
     #[inline]
-    pub fn args_mut<'s>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Self> {
+    pub fn args_mut(&mut self) -> impl Iterator<Item = &mut Self> {
         match self {
-            Self::Fact(f) => Some(f.args.iter_mut().flat_map(|t| t.args.values_mut())).into_iter().flatten(),
+            Self::Fact(f) => Some(f.args.iter_mut().flat_map(|t| t.args.content.values_mut())).into_iter().flatten(),
             Self::Var(_) => None.into_iter().flatten(),
         }
     }
@@ -439,13 +365,9 @@ impl<S> Atom<S> {
     /// # Returns
     /// Some [`Iterator`] over [`Ident`] (references).
     #[inline]
-    pub fn vars<'s, 'i>(&'s self) -> impl 's + Iterator<Item = &'s Ident<S>>
-    where
-        'i: 's,
-        Ident<S>: 'i,
-    {
+    pub fn vars(&self) -> impl Iterator<Item = &Ident> {
         match self {
-            Self::Fact(f) => Box::new(f.vars()) as Box<dyn 's + Iterator<Item = &'s Ident<S>>>,
+            Self::Fact(f) => Box::new(f.vars()) as Box<dyn Iterator<Item = &Ident>>,
             Self::Var(v) => Box::new(Some(v).into_iter()),
         }
     }
@@ -455,42 +377,20 @@ impl<S> Atom<S> {
     /// # Returns
     /// Some [`Iterator`] over [`Ident`] (mutable references).
     #[inline]
-    pub fn vars_mut<'s, 'i>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Ident<S>>
-    where
-        'i: 's,
-        Ident<S>: 'i,
-    {
+    pub fn vars_mut(&mut self) -> impl Iterator<Item = &mut Ident> {
         match self {
-            Self::Fact(f) => Box::new(f.vars_mut()) as Box<dyn 's + Iterator<Item = &'s mut Ident<S>>>,
+            Self::Fact(f) => Box::new(f.vars_mut()) as Box<dyn Iterator<Item = &mut Ident>>,
             Self::Var(v) => Box::new(Some(v).into_iter()),
         }
     }
 }
-impl<'s, S: SpannableBytes<'s>> Display for Atom<S> {
+impl Display for Atom {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         match self {
             Self::Fact(fa) => fa.fmt(f),
             Self::Var(v) => v.fmt(f),
         }
-    }
-}
-#[cfg(feature = "railroad")]
-impl<S> ToNode for Atom<S> {
-    type Node = rr::Choice<rr::LabeledBox<Box<dyn rr::Node>, rr::Comment>>;
-
-    #[inline]
-    fn railroad() -> Self::Node {
-        rr::Choice::new(vec![
-            rr::LabeledBox::new(Box::new(Fact::<S>::railroad()) as Box<dyn rr::Node>, rr::Comment::new("Atom::Fact".into())),
-            rr::LabeledBox::new(
-                Box::new(rr::Sequence::new(vec![
-                    Box::new(rr::Comment::new("regex".into())) as Box<dyn rr::Node>,
-                    Box::new(rr::Terminal::new("^[A-Z][a-zA-Z_-]*$".into())),
-                ])) as Box<dyn rr::Node>,
-                rr::Comment::new("Atom::Var".into()),
-            ),
-        ])
     }
 }
 
@@ -503,16 +403,15 @@ impl<S> ToNode for Atom<S> {
 /// foo
 /// foo(bar, Baz)
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-#[cfg_attr(feature = "railroad", derive(ToNode))]
-#[cfg_attr(feature = "railroad", railroad(prefix(::ast_toolkit::railroad)))]
-pub struct Fact<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct Fact {
     /// The identifier itself.
-    pub ident: Ident<S>,
+    pub ident: Ident,
     /// Any arguments.
-    pub args:  Option<FactArgs<S>>,
+    pub args:  Option<FactArgs>,
 }
-impl<S> Fact<S> {
+impl Fact {
     /// Returns whether this atom has any arguments.
     ///
     /// If true, implies [`Fact::is_grounded`] will also return true.
@@ -520,14 +419,14 @@ impl<S> Fact<S> {
     /// # Returns
     /// False if it has, true if it hasn't.
     #[inline]
-    pub fn is_constant(&self) -> bool { self.args.as_ref().map(|a| a.args.is_empty()).unwrap_or(true) }
+    pub fn is_constant(&self) -> bool { self.args.as_ref().map(|a| a.args.content.is_empty()).unwrap_or(true) }
 
     /// Returns an iterator over the arguments in this fact, if any.
     ///
     /// # Returns
     /// An [`Iterator`] yielding zero or more [`Atom`]s representing each argument.
     #[inline]
-    pub fn args<'s>(&'s self) -> impl 's + Iterator<Item = &'s Atom<S>> { self.args.iter().flat_map(|t| t.args.values()).into_iter() }
+    pub fn args(&self) -> impl Iterator<Item = &Atom> { self.args.iter().flat_map(|t| t.args.content.values()).into_iter() }
 
     /// Returns an iterator over the arguments in this fact, if any.
     ///
@@ -535,9 +434,7 @@ impl<S> Fact<S> {
     /// An [`Iterator`] yielding zero or more mutable references to [`Atom`]s representing each
     /// argument.
     #[inline]
-    pub fn args_mut<'s>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Atom<S>> {
-        self.args.iter_mut().flat_map(|t| t.args.values_mut()).into_iter()
-    }
+    pub fn args_mut(&mut self) -> impl Iterator<Item = &mut Atom> { self.args.iter_mut().flat_map(|t| t.args.content.values_mut()).into_iter() }
 
     /// Returns whether this atom has any variables.
     ///
@@ -546,7 +443,7 @@ impl<S> Fact<S> {
     #[inline]
     pub fn is_grounded(&self) -> bool {
         match &self.args {
-            Some(args) => args.args.values().all(Atom::is_grounded),
+            Some(args) => args.args.content.values().all(Atom::is_grounded),
             None => false,
         }
     }
@@ -556,28 +453,18 @@ impl<S> Fact<S> {
     /// # Returns
     /// Some [`Iterator`] over [`Ident`] (references).
     #[inline]
-    pub fn vars<'s, 'i>(&'s self) -> impl 's + Iterator<Item = &'s Ident<S>>
-    where
-        'i: 's,
-        Ident<S>: 'i,
-    {
-        self.args.iter().flat_map(|args| args.args.values().flat_map(Atom::vars))
-    }
+    pub fn vars(&self) -> impl Iterator<Item = &Ident> { self.args.iter().flat_map(|args| args.args.content.values().flat_map(Atom::vars)) }
 
     /// Returns an iterator over the internal variables.
     ///
     /// # Returns
     /// Some [`Iterator`] over [`Ident`] (mutable references).
     #[inline]
-    pub fn vars_mut<'s, 'i>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Ident<S>>
-    where
-        'i: 's,
-        Ident<S>: 'i,
-    {
-        self.args.iter_mut().flat_map(|args| args.args.values_mut().flat_map(Atom::vars_mut))
+    pub fn vars_mut(&mut self) -> impl Iterator<Item = &mut Ident> {
+        self.args.iter_mut().flat_map(|args| args.args.content.values_mut().flat_map(Atom::vars_mut))
     }
 }
-impl<'s, S: SpannableBytes<'s>> Display for Fact<S> {
+impl Display for Fact {
     #[inline]
     fn fmt(&self, f: &mut Formatter) -> FResult {
         self.ident.fmt(f)?;
@@ -597,19 +484,17 @@ impl<'s, S: SpannableBytes<'s>> Display for Fact<S> {
 // NOTE: We implement `Clone`, `Debug`, `Eq`, `Hash` and `PartialEq` manually to prevent an endless
 // cycle in deriving that `Punctuated<Atom, Comma>` implements one of those traits (since the
 // question of whether it does depends on `Atom`, which transitively depends on `FactArgs`).
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-#[better_derive(impl_gen = <'s, S>, bound = (S: SpannableBytes<'s>))]
-pub struct FactArgs<S> {
-    /// The parenthesis wrapping the arguments.
-    pub paren_tokens: Parens<S>,
-    /// The arguments contained within.
-    pub args: Punctuated<Atom<S>, Comma<S>>,
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct FactArgs {
+    /// The parenthesis with the arguments.
+    pub args: Parens<Punctuated<Atom, Comma>>,
 }
-impl<'s, S: SpannableBytes<'s>> Display for FactArgs<S> {
+impl Display for FactArgs {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         write!(f, "(")?;
-        for (i, arg) in self.args.values().enumerate() {
+        for (i, arg) in self.args.content.values().enumerate() {
             if i > 0 {
                 write!(f, ",")?;
                 if f.alternate() {
@@ -621,19 +506,6 @@ impl<'s, S: SpannableBytes<'s>> Display for FactArgs<S> {
         write!(f, ")")
     }
 }
-#[cfg(feature = "railroad")]
-impl<S> ToNode for FactArgs<S> {
-    type Node = rr::Sequence<Box<dyn rr::Node>>;
-
-    #[inline]
-    fn railroad() -> Self::Node {
-        rr::Sequence::new(vec![
-            Box::new(Parens::<S>::railroad_open()),
-            Box::new(rr::Repeat::new(rr::NonTerminal::new("Fact".into()), Comma::<S>::railroad())),
-            Box::new(Parens::<S>::railroad_close()),
-        ])
-    }
-}
 
 
 
@@ -643,16 +515,15 @@ impl<S> ToNode for FactArgs<S> {
 /// ```plain
 /// foo
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq, PartialOrd, Ord)]
-#[cfg_attr(feature = "railroad", derive(ToNode))]
-#[cfg_attr(feature = "railroad", railroad(prefix(::ast_toolkit::railroad), regex = "^[a-z_][a-z_-]*$"))]
-pub struct Ident<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, PartialOrd, Ord, Visit, VisitMut)]
+pub struct Ident {
     /// The value of the identifier itself.
+    #[visit(skip)]
     pub value: String,
     /// Where we found it.
-    pub span:  Option<Span<S>>,
+    pub loc:   Loc,
 }
-impl<S> Ident<S> {
+impl Ident {
     /// Creates a new identifier that's not attached to any source.
     ///
     /// # Arguments
@@ -661,9 +532,9 @@ impl<S> Ident<S> {
     /// # Returns
     /// A new Ident with  [`Ident::span`] set to [`None`].
     #[inline]
-    pub const fn new(value: String) -> Self { Self { value, span: None } }
+    pub const fn new(value: String) -> Self { Self { value, loc: Loc::new() } }
 }
-impl<'s, S: SpannableBytes<'s>> Display for Ident<S> {
+impl Display for Ident {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult { write!(f, "{}", self.value) }
 }
@@ -671,23 +542,37 @@ impl<'s, S: SpannableBytes<'s>> Display for Ident<S> {
 
 
 // Implement all tokens
-utf8_token!(Arrow, ":-");
-utf8_token!(Comma, ",");
-utf8_token!(Dot, ".");
-utf8_token!(Not, "not");
-utf8_delim!(Parens, "(", ")");
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[node(term = "->")]
+pub struct Arrow(pub Loc);
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[node(term = ",")]
+pub struct Comma(pub Loc);
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[node(term = ".")]
+pub struct Dot(pub Loc);
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[node(term = "not")]
+pub struct Not(pub Loc);
 
-// Implement their railroads
-#[doc(hidden)]
-#[cfg(feature = "railroad")]
-mod railroad_impl {
-    use ast_toolkit::tokens::{utf8_delim_railroad, utf8_token_railroad};
-
-    use super::*;
-
-    utf8_token_railroad!(Arrow, ":-");
-    utf8_token_railroad!(Comma, ",");
-    utf8_token_railroad!(Dot, ".");
-    utf8_token_railroad!(Not, "not");
-    utf8_delim_railroad!(Parens, "(", ")");
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct Parens<T> {
+    pub open:    ParensOpen,
+    pub content: T,
+    pub close:   ParensClose,
 }
+impl<T> AsRef<T> for Parens<T> {
+    #[inline(always)]
+    fn as_ref(&self) -> &T { &self.content }
+}
+impl<T> AsMut<T> for Parens<T> {
+    #[inline(always)]
+    fn as_mut(&mut self) -> &mut T { &mut self.content }
+}
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[node(term = "(")]
+pub struct ParensOpen(pub Loc);
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[node(term = ")")]
+pub struct ParensClose(pub Loc);

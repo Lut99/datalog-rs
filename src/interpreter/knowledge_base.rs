@@ -20,9 +20,6 @@ use std::collections::BTreeSet;
 use std::fmt::{Display, Formatter, Result as FResult};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use ast_toolkit::span::SpannableBytes;
-use better_derive::{Clone, Debug};
-
 use crate::ir::GroundAtom;
 
 
@@ -173,22 +170,22 @@ impl<T> ComplementedSet<T> {
 /// universe: we wrap it in a `Complement`-enum, which does this negated complement trick lazily
 /// (i.e., only at query time instead of quantification time).
 #[derive(Clone, Debug)]
-pub struct KnowledgeBase<S> {
+pub struct KnowledgeBase {
     /// Defines derived atoms.
-    truths:      BTreeSet<GroundAtom<S>>,
+    truths:      BTreeSet<GroundAtom>,
     /// Defines assumed _negated_ atoms.
     ///
     /// This is the other half of `pos_truths`, which behaves exactly the same except that you
     /// should imagine a `not` in front of all of them.
-    assumptions: ComplementedSet<GroundAtom<S>>,
+    assumptions: ComplementedSet<GroundAtom>,
 }
 
 // Constructors
-impl<S> Default for KnowledgeBase<S> {
+impl Default for KnowledgeBase {
     #[inline]
     fn default() -> Self { Self::new() }
 }
-impl<S> KnowledgeBase<S> {
+impl KnowledgeBase {
     /// Constructor for the State that initializes it from the given spec.
     ///
     /// # Arguments
@@ -202,7 +199,7 @@ impl<S> KnowledgeBase<S> {
 }
 
 // Hashing
-impl<'s, S: SpannableBytes<'s>> KnowledgeBase<S> {
+impl KnowledgeBase {
     /// Returns a hash of the knowledge base.
     ///
     /// # Returns
@@ -214,8 +211,8 @@ impl<'s, S: SpannableBytes<'s>> KnowledgeBase<S> {
         hasher.finish()
     }
 }
-impl<'s, S: SpannableBytes<'s>> Eq for KnowledgeBase<S> {}
-impl<'s, S: SpannableBytes<'s>> Hash for KnowledgeBase<S> {
+impl Eq for KnowledgeBase {}
+impl Hash for KnowledgeBase {
     #[inline]
     #[track_caller]
     fn hash<H: Hasher>(&self, state: &mut H) {
@@ -235,13 +232,13 @@ impl<'s, S: SpannableBytes<'s>> Hash for KnowledgeBase<S> {
         }
     }
 }
-impl<'s, S: SpannableBytes<'s>> PartialEq for KnowledgeBase<S> {
+impl PartialEq for KnowledgeBase {
     #[inline]
     fn eq(&self, other: &Self) -> bool { self.truths.eq(&other.truths) && self.assumptions.eq(&other.assumptions) }
 }
 
 // Reasoning
-impl<'s, S: SpannableBytes<'s>> KnowledgeBase<S> {
+impl KnowledgeBase {
     /// Updates the knowledge base with a new fact to learn.
     ///
     /// # Arguments
@@ -249,13 +246,13 @@ impl<'s, S: SpannableBytes<'s>> KnowledgeBase<S> {
     ///
     /// # Returns
     /// Whether anything has actually changed.
-    pub fn learn(&mut self, atom: GroundAtom<S>) -> bool { self.truths.insert(atom) }
+    pub fn learn(&mut self, atom: GroundAtom) -> bool { self.truths.insert(atom) }
 
     /// Applies the stable transformation to the knowledge base; i.e., assumes that everything not
     /// derived is false.
     pub fn apply_stable_transformation(&mut self) {
         // With the new complemented set this is actually super-duper easy!
-        let mut truths: BTreeSet<GroundAtom<S>> = BTreeSet::new();
+        let mut truths: BTreeSet<GroundAtom> = BTreeSet::new();
         std::mem::swap(&mut truths, &mut self.truths);
         self.assumptions.complement(truths.into_iter());
     }
@@ -275,9 +272,7 @@ impl<'s, S: SpannableBytes<'s>> KnowledgeBase<S> {
     /// # Returns
     /// True if the given fact is true, or false otherwise.
     #[inline]
-    pub fn holds(&self, is_pos: bool, atom: &GroundAtom<S>) -> bool {
-        if is_pos { self.truths.contains(atom) } else { self.assumptions.contains(atom) }
-    }
+    pub fn holds(&self, is_pos: bool, atom: &GroundAtom) -> bool { if is_pos { self.truths.contains(atom) } else { self.assumptions.contains(atom) } }
 
     /// Returns what this knowledge base knows about the given fact.
     ///
@@ -289,7 +284,7 @@ impl<'s, S: SpannableBytes<'s>> KnowledgeBase<S> {
     /// - [`Some(true)`] if we know the fact to be true;
     /// - [`Some(false)`] if we neither know it to be true or unknown; or
     /// - [`None`] if we know it to be unknown (e.g., underivable).
-    pub fn closed_world_truth(&self, atom: &GroundAtom<S>) -> Option<bool> {
+    pub fn closed_world_truth(&self, atom: &GroundAtom) -> Option<bool> {
         // Now find the assigned truth value
         if self.truths.contains(atom) {
             Some(true)
@@ -305,11 +300,11 @@ impl<'s, S: SpannableBytes<'s>> KnowledgeBase<S> {
     /// # Returns
     /// An [`Iterator`] over (references to) [`GroundAtom`]s.
     #[inline]
-    pub fn truths<'kb>(&'kb self) -> impl 'kb + Clone + ExactSizeIterator + Iterator<Item = &'kb GroundAtom<S>> { self.truths.iter() }
+    pub fn truths<'kb>(&'kb self) -> impl 'kb + Clone + ExactSizeIterator + Iterator<Item = &'kb GroundAtom> { self.truths.iter() }
 }
 
 // Collection
-impl<S> KnowledgeBase<S> {
+impl KnowledgeBase {
     /// Clears the knowledge base, resetting it to start but keeping the memory around.
     #[inline]
     pub fn reset(&mut self) {
@@ -319,10 +314,7 @@ impl<S> KnowledgeBase<S> {
 }
 
 // Formatting
-impl<'s, S> Display for KnowledgeBase<S>
-where
-    S: SpannableBytes<'s>,
-{
+impl Display for KnowledgeBase {
     #[inline]
     #[track_caller]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {

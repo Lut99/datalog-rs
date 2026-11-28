@@ -17,9 +17,6 @@ use std::collections::HashMap;
 use std::fmt::{Display, Formatter, Result as FResult};
 use std::{error, iter};
 
-use ast_toolkit::span::SpannableBytes;
-use better_derive::Debug;
-
 use crate::ast::Ident;
 use crate::{ast, ir};
 
@@ -27,11 +24,11 @@ use crate::{ast, ir};
 /***** ERRORS *****/
 /// Defines errors possibly occurring during [compilation](ast::Spec::compile()).
 #[derive(Debug)]
-pub enum Error<S> {
+pub enum Error {
     /// The given rule failed to satisfy the safety property.
-    VarsNotEnumerable { vars: Vec<Ident<S>> },
+    VarsNotEnumerable { vars: Vec<Ident> },
 }
-impl<'s, S: SpannableBytes<'s>> Display for Error<S> {
+impl Display for Error {
     #[inline]
     fn fmt(&self, f: &mut Formatter) -> FResult {
         match self {
@@ -47,7 +44,7 @@ impl<'s, S: SpannableBytes<'s>> Display for Error<S> {
         }
     }
 }
-impl<'s, S: SpannableBytes<'s>> error::Error for Error<S> {}
+impl error::Error for Error {}
 
 
 
@@ -79,10 +76,7 @@ impl<'a, T: Display> Display for FancyList<'a, T> {
 
 
 /***** LIBRARY *****/
-impl<'s, S> ast::Spec<S>
-where
-    S: 's + Clone + SpannableBytes<'s>,
-{
+impl ast::Spec {
     /// Checks if all the rules in this spec match the _safety property:_
     /// 1. All variables occurring in a rule, must occur as/in a positive antecedent.
     ///
@@ -107,17 +101,14 @@ where
     /// # Errors
     /// This function may error if any rule did not satisfy the safety property.
     #[inline]
-    pub fn compile(&self) -> Result<ir::Spec<ir::Atom<S>>, Error<S>> {
+    pub fn compile(&self) -> Result<ir::Spec<ir::Atom>, Error> {
         Ok(ir::Spec { rules: self.rules.iter().map(ast::Rule::compile).collect::<Result<_, _>>()? })
     }
 }
 
 
 
-impl<'s, S> ast::Rule<S>
-where
-    S: SpannableBytes<'s>,
-{
+impl ast::Rule {
     /// Returns an iterator over all unbound variables.
     ///
     /// The definition of an unbound variable is a variable which does not occur in a positive
@@ -126,9 +117,9 @@ where
     /// # Returns
     /// Some [`Iterator`] over [`Ident`]ifiers of variables.
     #[inline]
-    pub fn unbound_vars<'r>(&'r self) -> impl 'r + Iterator<Item = &'r Ident<S>> {
+    pub fn unbound_vars(&self) -> impl Iterator<Item = &Ident> {
         // Collect all the bound variables first
-        let mut all: HashMap<&ast::Ident<S>, bool> = HashMap::new();
+        let mut all: HashMap<&ast::Ident, bool> = HashMap::new();
         for (var, binding) in self
             .consequents
             .values()
@@ -156,10 +147,7 @@ where
     #[inline]
     pub fn is_safe(&self) -> bool { self.unbound_vars().next().is_none() }
 }
-impl<'s, S> ast::Rule<S>
-where
-    S: 's + Clone + SpannableBytes<'s>,
-{
+impl ast::Rule {
     /// Compiles this relatively-close-to-the-syntax rule to an intermediate representation (IR)
     /// rule that is suitable for interpretation.
     ///
@@ -171,16 +159,16 @@ where
     ///
     /// # Errors
     /// This function may error if any rule did not satisfy the safety property.
-    pub fn compile(&self) -> Result<ir::Rule<ir::Atom<S>>, Error<S>> {
+    pub fn compile(&self) -> Result<ir::Rule<ir::Atom>, Error> {
         // Crash if we fail the safety property check
-        let unbound_vars: Vec<&Ident<S>> = self.unbound_vars().collect();
+        let unbound_vars: Vec<&Ident> = self.unbound_vars().collect();
         if !unbound_vars.is_empty() {
             return Err(Error::VarsNotEnumerable { vars: unbound_vars.into_iter().cloned().collect() });
         }
 
         // If we do, then compile
         let n_pos_atoms: usize = self.antecedents().filter(|l| l.is_positive()).count();
-        let mut rule: ir::Rule<ir::Atom<S>> = ir::Rule {
+        let mut rule: ir::Rule<ir::Atom> = ir::Rule {
             consequents:     Vec::with_capacity(self.consequents.len()),
             pos_antecedents: Vec::with_capacity(n_pos_atoms),
             neg_antecedents: Vec::with_capacity(self.tail.as_ref().map(|t| t.antecedents.len()).unwrap_or(0) - n_pos_atoms),
@@ -189,7 +177,7 @@ where
             rule.consequents.push(atom.compile());
         }
         for lit in self.antecedents() {
-            let atom: ir::Atom<S> = lit.atom().compile();
+            let atom: ir::Atom = lit.atom().compile();
             if lit.is_positive() {
                 rule.pos_antecedents.push(atom);
             } else {
@@ -204,17 +192,14 @@ where
 
 
 
-impl<S> ast::Atom<S>
-where
-    S: Clone,
-{
+impl ast::Atom {
     /// Compiles this relatively-close-to-the-syntax atom to an intermediate representation (IR)
     /// atom that is suitable for interpretation.
     ///
     /// # Returns
     /// A Datalog IR [`Atom`](ir::Atom) that is the compiled version.
     #[inline]
-    pub fn compile(&self) -> ir::Atom<S> {
+    pub fn compile(&self) -> ir::Atom {
         match self {
             Self::Fact(f) => ir::Atom::Fact(f.compile()),
             Self::Var(v) => ir::Atom::Var(v.compile()),
@@ -224,32 +209,26 @@ where
 
 
 
-impl<S> ast::Fact<S>
-where
-    S: Clone,
-{
+impl ast::Fact {
     /// Compiles this relatively-close-to-the-syntax fact to an intermediate representation (IR)
     /// fact that is suitable for interpretation.
     ///
     /// # Returns
     /// A Datalog IR [`Fact`](ir::Fact) that is the compiled version.
     #[inline]
-    pub fn compile(&self) -> ir::Fact<S> {
-        ir::Fact { ident: self.ident.compile(), args: self.args.iter().flat_map(|t| t.args.values().map(ast::Atom::compile)).collect() }
+    pub fn compile(&self) -> ir::Fact {
+        ir::Fact { ident: self.ident.compile(), args: self.args.iter().flat_map(|t| t.args.content.values().map(ast::Atom::compile)).collect() }
     }
 }
 
 
 
-impl<S> ast::Ident<S>
-where
-    S: Clone,
-{
+impl ast::Ident {
     /// Compiles this relatively-close-to-the-syntax identifier to an intermediate representation
     /// (IR) identifier that is suitable for interpretation.
     ///
     /// # Returns
     /// A Datalog IR [`Ident`](ir::Ident) that is the compiled version.
     #[inline]
-    pub fn compile(&self) -> ir::Ident<S> { ir::Ident::new(self.value.clone(), self.span.clone()) }
+    pub fn compile(&self) -> ir::Ident { ir::Ident::new(self.value.clone(), self.loc) }
 }

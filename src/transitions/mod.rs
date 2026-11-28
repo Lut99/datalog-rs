@@ -17,5 +17,5 @@
 pub mod ast;
 #[cfg(feature = "interpreter")]
 pub mod interpreter;
-#[cfg(feature = "parser")]
-pub mod parser;
+// #[cfg(feature = "parser")]
+// pub mod parser;

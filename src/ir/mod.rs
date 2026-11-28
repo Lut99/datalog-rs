@@ -22,21 +22,17 @@
 // Define the visiting modules
 pub mod compile;
 pub mod idents;
-#[cfg(feature = "visit")]
-pub mod visit;
-#[cfg(feature = "visit-mut")]
-pub mod visit_mut;
 
 // Imports
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FResult};
 
-use ast_toolkit::span::SpannableBytes;
-use better_derive::{Debug, Eq, Hash, Ord, PartialEq, PartialOrd};
+pub use ast_toolkit2::loc::Loc;
+use ast_toolkit2::loc::Located;
+use ast_toolkit2::tree::Node;
+use ast_toolkit2::visit::{Visit, VisitMut};
 pub use idents::Ident;
-
-pub use crate::ast::Span;
 
 
 
@@ -54,15 +50,15 @@ impl Error for ContainsVariablesError {}
 
 /// Represents the case where a variable does not occur in an assignment.
 #[derive(Debug)]
-pub struct UnassignedVariableError<S> {
+pub struct UnassignedVariableError {
     /// The name of the variable that was unassigned.
-    pub ident: Ident<S>,
+    pub ident: Ident,
 }
-impl<'s, S: SpannableBytes<'s>> Display for UnassignedVariableError<S> {
+impl Display for UnassignedVariableError {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult { write!(f, "Variable \"{}\" is not assigned when concretizing it", self.ident) }
 }
-impl<'s, S: SpannableBytes<'s>> Error for UnassignedVariableError<S> {}
+impl Error for UnassignedVariableError {}
 
 
 
@@ -70,7 +66,7 @@ impl<'s, S: SpannableBytes<'s>> Error for UnassignedVariableError<S> {}
 
 /***** INTERFACES *****/
 /// Generalizes over different kinds of atoms.
-pub trait Atomlike<S> {
+pub trait Atomlike {
     /// Returns whether this atom has any arguments.
     ///
     /// If true, implies [`Atomlike::is_grounded`] will also return true.
@@ -83,14 +79,14 @@ pub trait Atomlike<S> {
     ///
     /// # Returns
     /// An [`Iterator`] yielding zero or more [`Self`](Atomlike)s representing each argument.
-    fn args<'s>(&'s self) -> impl 's + Iterator<Item = &'s Self>;
+    fn args(&self) -> impl Iterator<Item = &Self>;
 
     /// Returns an iterator over the arguments in this fact, if any.
     ///
     /// # Returns
     /// An [`Iterator`] yielding zero or more mutable references to [`Self`](Atomlike)s representing each
     /// argument.
-    fn args_mut<'s>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Self>;
+    fn args_mut(&mut self) -> impl Iterator<Item = &mut Self>;
 
 
 
@@ -104,19 +100,13 @@ pub trait Atomlike<S> {
     ///
     /// # Returns
     /// Some [`Iterator`] over [`Ident`] (references).
-    fn vars<'s, 'i>(&'s self) -> impl 's + Iterator<Item = &'s Ident<S>>
-    where
-        'i: 's,
-        Ident<S>: 'i;
+    fn vars(&self) -> impl Iterator<Item = &Ident>;
 
     /// Returns an iterator over the internal variables.
     ///
     /// # Returns
     /// Some [`Iterator`] over [`Ident`] (mutable references).
-    fn vars_mut<'s, 'i>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Ident<S>>
-    where
-        'i: 's,
-        Ident<S>: 'i;
+    fn vars_mut(&mut self) -> impl Iterator<Item = &mut Ident>;
 }
 
 
@@ -198,10 +188,7 @@ impl<A> Rule<A> {
         self.consequents.iter_mut().chain(self.pos_antecedents.iter_mut()).chain(self.neg_antecedents.iter_mut())
     }
 }
-impl<S: Clone> Rule<Atom<S>>
-where
-    Ident<S>: std::cmp::Eq + std::hash::Hash,
-{
+impl Rule<Atom> {
     /// A fool-proof version of [`Rule::to_ground_atom`] where any variables will be instantiated
     /// using the given assignment.
     ///
@@ -215,15 +202,15 @@ where
     /// This function will error with an [`UnassignedVariableError`] if one of its variables did
     /// not occur in the given `assign`ment.
     #[inline]
-    pub fn concretize(&self, assign: &HashMap<Ident<S>, GroundAtom<S>>) -> Result<Rule<GroundAtom<S>>, UnassignedVariableError<S>> {
+    pub fn concretize(&self, assign: &HashMap<Ident, GroundAtom>) -> Result<Rule<GroundAtom>, UnassignedVariableError> {
         Ok(Rule {
-            consequents:     self.consequents.iter().map(|a| a.concretize(assign)).collect::<Result<_, UnassignedVariableError<S>>>()?,
-            pos_antecedents: self.pos_antecedents.iter().map(|a| a.concretize(assign)).collect::<Result<_, UnassignedVariableError<S>>>()?,
-            neg_antecedents: self.neg_antecedents.iter().map(|a| a.concretize(assign)).collect::<Result<_, UnassignedVariableError<S>>>()?,
+            consequents:     self.consequents.iter().map(|a| a.concretize(assign)).collect::<Result<_, UnassignedVariableError>>()?,
+            pos_antecedents: self.pos_antecedents.iter().map(|a| a.concretize(assign)).collect::<Result<_, UnassignedVariableError>>()?,
+            neg_antecedents: self.neg_antecedents.iter().map(|a| a.concretize(assign)).collect::<Result<_, UnassignedVariableError>>()?,
         })
     }
 }
-impl<S: Clone> Rule<Atom<S>> {
+impl Rule<Atom> {
     /// Tries to create an equivalent grounded rule out of this one.
     ///
     /// # Returns
@@ -234,7 +221,7 @@ impl<S: Clone> Rule<Atom<S>> {
     /// you just want to check whether an atom exists, use [`Atom::is_grounded()`] on all atoms
     /// instead.
     #[inline]
-    pub fn to_grounded_rule(&self) -> Option<Rule<GroundAtom<S>>> {
+    pub fn to_grounded_rule(&self) -> Option<Rule<GroundAtom>> {
         Some(Rule {
             consequents:     self.consequents.iter().map(Atom::to_ground_atom).collect::<Option<_>>()?,
             pos_antecedents: self.pos_antecedents.iter().map(Atom::to_ground_atom).collect::<Option<_>>()?,
@@ -242,7 +229,7 @@ impl<S: Clone> Rule<Atom<S>> {
         })
     }
 }
-impl<S> Rule<Atom<S>> {
+impl Rule<Atom> {
     /// Tries to turn this rule into one with grounded atoms.
     ///
     /// # Returns
@@ -253,7 +240,7 @@ impl<S> Rule<Atom<S>> {
     /// you just want to check whether an atom exists, use [`Atom::is_grounded()`] on all atoms
     /// instead.
     #[inline]
-    pub fn into_grounded_rule(self) -> Option<Rule<GroundAtom<S>>> {
+    pub fn into_grounded_rule(self) -> Option<Rule<GroundAtom>> {
         Some(Rule {
             consequents:     self.consequents.into_iter().map(Atom::into_ground_atom).collect::<Option<_>>()?,
             pos_antecedents: self.pos_antecedents.into_iter().map(Atom::into_ground_atom).collect::<Option<_>>()?,
@@ -261,13 +248,13 @@ impl<S> Rule<Atom<S>> {
         })
     }
 }
-impl<S: Clone> Rule<GroundAtom<S>> {
+impl Rule<GroundAtom> {
     /// Create an equivalent rule over atoms out of this one.
     ///
     /// # Returns
     /// An equivalent Rule over [`Atom`]s.
     #[inline]
-    pub fn to_atom_rule(&self) -> Rule<Atom<S>> {
+    pub fn to_atom_rule(&self) -> Rule<Atom> {
         Rule {
             consequents:     self.consequents.iter().map(GroundAtom::to_atom).collect(),
             pos_antecedents: self.pos_antecedents.iter().map(GroundAtom::to_atom).collect(),
@@ -275,13 +262,13 @@ impl<S: Clone> Rule<GroundAtom<S>> {
         }
     }
 }
-impl<S> Rule<GroundAtom<S>> {
+impl Rule<GroundAtom> {
     /// Turns this rule into one with grounded atoms.
     ///
     /// # Returns
     /// An equivalent Rule over [`Atom`]s.
     #[inline]
-    pub fn into_atom_rule(self) -> Rule<Atom<S>> {
+    pub fn into_atom_rule(self) -> Rule<Atom> {
         Rule {
             consequents:     self.consequents.into_iter().map(GroundAtom::into_atom).collect(),
             pos_antecedents: self.pos_antecedents.into_iter().map(GroundAtom::into_atom).collect(),
@@ -342,18 +329,14 @@ impl<A: Display> Display for Rule<A> {
 // NOTE: We implement `Clone`, `Debug`, `Eq`, `Hash` and `PartialEq` manually to prevent an endless
 // cycle in deriving that `Punctuated<Atom, Comma>` implements one of those traits (since the
 // question of whether it does depends on `Atom`, which transitively depends on `FactArgs`).
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-#[better_derive(bound = (Span<S>: r#trait))]
-pub enum Atom<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+pub enum Atom {
     /// It's a fact (i.e., non-variable).
-    Fact(Fact<S>),
+    Fact(Fact),
     /// It's a variable.
-    Var(Ident<S>),
+    Var(Ident),
 }
-impl<S: Clone> Atom<S>
-where
-    Ident<S>: std::cmp::Eq + std::hash::Hash,
-{
+impl Atom {
     /// A fool-proof version of [`Atom::to_ground_atom`] where any variables will be instantiated
     /// using the given assignment.
     ///
@@ -367,14 +350,14 @@ where
     /// This function will error with an [`UnassignedVariableError`] if one of its variables did
     /// not occur in the given `assign`ment.
     #[inline]
-    pub fn concretize(&self, assign: &HashMap<Ident<S>, GroundAtom<S>>) -> Result<GroundAtom<S>, UnassignedVariableError<S>> {
+    pub fn concretize(&self, assign: &HashMap<Ident, GroundAtom>) -> Result<GroundAtom, UnassignedVariableError> {
         match self {
             Self::Fact(f) => f.concretize(assign),
             Self::Var(v) => Ok(assign.get(v).ok_or(UnassignedVariableError { ident: v.clone() })?.clone()),
         }
     }
 }
-impl<S: Clone> Atom<S> {
+impl Atom {
     /// Tries to create an equivalent [`GroundAtom`] out of this Atom.
     ///
     /// # Returns
@@ -384,14 +367,14 @@ impl<S: Clone> Atom<S> {
     /// possible until it discovers an argument with a variable _or_ it finishes. As a result, if
     /// you just want to check whether an atom exists, use [`Atomlike::is_grounded()`] instead.
     #[inline]
-    pub fn to_ground_atom(&self) -> Option<GroundAtom<S>> {
+    pub fn to_ground_atom(&self) -> Option<GroundAtom> {
         match self {
             Self::Fact(f) => f.to_ground_atom(),
             Self::Var(_) => None,
         }
     }
 }
-impl<S> Atom<S> {
+impl Atom {
     /// Tries to turn this Atom into a [`GroundAtom`].
     ///
     /// # Returns
@@ -401,14 +384,14 @@ impl<S> Atom<S> {
     /// possible until it discovers an argument with a variable _or_ it finishes. As a result, if
     /// you just want to check whether an atom exists, use [`Atomlike::is_grounded()`] instead.
     #[inline]
-    pub fn into_ground_atom(self) -> Option<GroundAtom<S>> {
+    pub fn into_ground_atom(self) -> Option<GroundAtom> {
         match self {
             Self::Fact(f) => f.into_ground_atom(),
             Self::Var(_) => None,
         }
     }
 }
-impl<S> Atomlike<S> for Atom<S> {
+impl Atomlike for Atom {
     #[inline]
     fn is_constant(&self) -> bool {
         match self {
@@ -418,17 +401,17 @@ impl<S> Atomlike<S> for Atom<S> {
     }
 
     #[inline]
-    fn args<'s>(&'s self) -> impl 's + Iterator<Item = &'s Self> {
+    fn args(&self) -> impl Iterator<Item = &Self> {
         match self {
-            Self::Fact(f) => Box::new(f.args()) as Box<dyn 's + Iterator<Item = &'s Self>>,
+            Self::Fact(f) => Box::new(f.args()) as Box<dyn Iterator<Item = &Self>>,
             Self::Var(_) => Box::new(None.into_iter()),
         }
     }
 
     #[inline]
-    fn args_mut<'s>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Self> {
+    fn args_mut(&mut self) -> impl Iterator<Item = &mut Self> {
         match self {
-            Self::Fact(f) => Box::new(f.args_mut()) as Box<dyn 's + Iterator<Item = &'s mut Self>>,
+            Self::Fact(f) => Box::new(f.args_mut()) as Box<dyn Iterator<Item = &mut Self>>,
             Self::Var(_) => Box::new(None.into_iter()),
         }
     }
@@ -442,30 +425,22 @@ impl<S> Atomlike<S> for Atom<S> {
     }
 
     #[inline]
-    fn vars<'s, 'i>(&'s self) -> impl 's + Iterator<Item = &'s Ident<S>>
-    where
-        'i: 's,
-        Ident<S>: 'i,
-    {
+    fn vars(&self) -> impl Iterator<Item = &Ident> {
         match self {
-            Self::Fact(f) => Box::new(f.vars()) as Box<dyn 's + Iterator<Item = &'s Ident<S>>>,
+            Self::Fact(f) => Box::new(f.vars()) as Box<dyn Iterator<Item = &Ident>>,
             Self::Var(v) => Box::new(Some(v).into_iter()),
         }
     }
 
     #[inline]
-    fn vars_mut<'s, 'i>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Ident<S>>
-    where
-        'i: 's,
-        Ident<S>: 'i,
-    {
+    fn vars_mut(&mut self) -> impl Iterator<Item = &mut Ident> {
         match self {
-            Self::Fact(f) => Box::new(f.vars_mut()) as Box<dyn 's + Iterator<Item = &'s mut Ident<S>>>,
+            Self::Fact(f) => Box::new(f.vars_mut()) as Box<dyn Iterator<Item = &mut Ident>>,
             Self::Var(v) => Box::new(Some(v).into_iter()),
         }
     }
 }
-impl<'s, S: SpannableBytes<'s>> Display for Atom<S> {
+impl Display for Atom {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         match self {
@@ -474,23 +449,24 @@ impl<'s, S: SpannableBytes<'s>> Display for Atom<S> {
         }
     }
 }
-impl<S> From<GroundAtom<S>> for Atom<S> {
+impl From<GroundAtom> for Atom {
     #[inline]
-    fn from(value: GroundAtom<S>) -> Self { value.into_atom() }
+    fn from(value: GroundAtom) -> Self { value.into_atom() }
 }
 
 /// Defines a non-variable [`Atom`] that may have variables in it.
 ///
 /// Note: being compiled, this node has no more syntax-only elements (e.g.,
 /// [`Arrow`](crate::ast::Arrow) and the likes).
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct Fact<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct Fact {
     /// The identifier of the atom.
-    pub ident: Ident<S>,
+    pub ident: Ident,
     /// Any arguments to the atom.
-    pub args:  Vec<Atom<S>>,
+    pub args:  Vec<Atom>,
 }
-impl<S> Fact<S> {
+impl Fact {
     /// Returns whether this atom has any arguments.
     ///
     /// If true, implies [`Fact::is_grounded`] will also return true.
@@ -505,7 +481,7 @@ impl<S> Fact<S> {
     /// # Returns
     /// An [`Iterator`] yielding zero or more [`Atom`]s representing each argument.
     #[inline]
-    fn args<'s>(&'s self) -> impl 's + Iterator<Item = &'s Atom<S>> { self.args.iter().flat_map(Atom::args) }
+    fn args(&self) -> impl Iterator<Item = &Atom> { self.args.iter().flat_map(Atom::args) }
 
     /// Returns an iterator over the arguments in this fact, if any.
     ///
@@ -513,7 +489,7 @@ impl<S> Fact<S> {
     /// An [`Iterator`] yielding zero or more mutable references to [`Atom`]s representing each
     /// argument.
     #[inline]
-    fn args_mut<'s>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Atom<S>> { self.args.iter_mut().flat_map(Atom::args_mut) }
+    fn args_mut(&mut self) -> impl Iterator<Item = &mut Atom> { self.args.iter_mut().flat_map(Atom::args_mut) }
 
     /// Returns whether this atom has any variables.
     ///
@@ -527,25 +503,16 @@ impl<S> Fact<S> {
     /// # Returns
     /// Some [`Iterator`] over [`Ident`] (references).
     #[inline]
-    fn vars<'s>(&'s self) -> impl 's + Iterator<Item = &'s Ident<S>> { self.args.iter().flat_map(Atom::vars) }
+    fn vars(&self) -> impl Iterator<Item = &Ident> { self.args.iter().flat_map(Atom::vars) }
 
     /// Returns an iterator over the internal variables.
     ///
     /// # Returns
     /// Some [`Iterator`] over [`Ident`] (mutable references).
     #[inline]
-    fn vars_mut<'s, 'i>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Ident<S>>
-    where
-        'i: 's,
-        Ident<S>: 'i,
-    {
-        self.args.iter_mut().flat_map(Atom::vars_mut)
-    }
+    fn vars_mut(&mut self) -> impl Iterator<Item = &mut Ident> { self.args.iter_mut().flat_map(Atom::vars_mut) }
 }
-impl<S: Clone> Fact<S>
-where
-    Ident<S>: std::cmp::Eq + std::hash::Hash,
-{
+impl Fact {
     /// A fool-proof version of [`Fact::to_ground_atom`] where any variables will be instantiated
     /// using the given assignment.
     ///
@@ -559,14 +526,14 @@ where
     /// This function will error with an [`UnassignedVariableError`] if one of its variables did
     /// not occur in the given `assign`ment.
     #[inline]
-    pub fn concretize(&self, assign: &HashMap<Ident<S>, GroundAtom<S>>) -> Result<GroundAtom<S>, UnassignedVariableError<S>> {
+    pub fn concretize(&self, assign: &HashMap<Ident, GroundAtom>) -> Result<GroundAtom, UnassignedVariableError> {
         Ok(GroundAtom {
             ident: self.ident.clone(),
-            args:  self.args.iter().map(|a| a.concretize(assign)).collect::<Result<_, UnassignedVariableError<S>>>()?,
+            args:  self.args.iter().map(|a| a.concretize(assign)).collect::<Result<_, UnassignedVariableError>>()?,
         })
     }
 }
-impl<S: Clone> Fact<S> {
+impl Fact {
     /// Tries to create an equivalent [`GroundAtom`] out of this Fact.
     ///
     /// # Returns
@@ -576,9 +543,9 @@ impl<S: Clone> Fact<S> {
     /// possible until it discovers an argument with a variable _or_ it finishes. As a result, if
     /// you just want to check whether an atom exists, use [`Fact::is_grounded()`] instead.
     #[inline]
-    pub fn to_ground_atom(&self) -> Option<GroundAtom<S>> {
+    pub fn to_ground_atom(&self) -> Option<GroundAtom> {
         // Try the arguments first
-        let mut args: Vec<GroundAtom<S>> = Vec::with_capacity(self.args.len());
+        let mut args: Vec<GroundAtom> = Vec::with_capacity(self.args.len());
         for arg in &self.args {
             args.push(arg.to_ground_atom()?);
         }
@@ -587,7 +554,7 @@ impl<S: Clone> Fact<S> {
         Some(GroundAtom { ident: self.ident.clone(), args })
     }
 }
-impl<S> Fact<S> {
+impl Fact {
     /// Tries to turn this Fact into a [`GroundAtom`].
     ///
     /// # Returns
@@ -597,9 +564,9 @@ impl<S> Fact<S> {
     /// possible until it discovers an argument with a variable _or_ it finishes. As a result, if
     /// you just want to check whether an atom exists, use [`Fact::is_grounded()`] instead.
     #[inline]
-    pub fn into_ground_atom(self) -> Option<GroundAtom<S>> {
+    pub fn into_ground_atom(self) -> Option<GroundAtom> {
         // Try the arguments first
-        let mut args: Vec<GroundAtom<S>> = Vec::with_capacity(self.args.len());
+        let mut args: Vec<GroundAtom> = Vec::with_capacity(self.args.len());
         for arg in self.args {
             args.push(arg.into_ground_atom()?);
         }
@@ -608,7 +575,7 @@ impl<S> Fact<S> {
         Some(GroundAtom { ident: self.ident, args })
     }
 }
-impl<'s, S: SpannableBytes<'s>> Display for Fact<S> {
+impl Display for Fact {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         self.ident.fmt(f)?;
@@ -628,9 +595,9 @@ impl<'s, S: SpannableBytes<'s>> Display for Fact<S> {
         Ok(())
     }
 }
-impl<S> From<GroundAtom<S>> for Fact<S> {
+impl From<GroundAtom> for Fact {
     #[inline]
-    fn from(value: GroundAtom<S>) -> Self { value.into_fact() }
+    fn from(value: GroundAtom) -> Self { value.into_fact() }
 }
 
 
@@ -639,79 +606,64 @@ impl<S> From<GroundAtom<S>> for Fact<S> {
 ///
 /// Note: being compiled, this node has no more syntax-only elements (e.g.,
 /// [`Arrow`](crate::ast::Arrow) and the likes).
-// NOTE: We implement `Clone`, `Debug`, `Eq`, `Hash` and `PartialEq` manually to prevent an endless
-// cycle in deriving that `Punctuated<Atom, Comma>` implements one of those traits (since the
-// question of whether it does depends on `Atom`, which transitively depends on `FactArgs`).
-#[derive(Clone, Debug, Eq, Hash, PartialEq, PartialOrd, Ord)]
-#[better_derive(bound = (Span<S>: r#trait))]
-pub struct GroundAtom<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, PartialOrd, Ord, Visit, VisitMut)]
+#[loc(all)]
+pub struct GroundAtom {
     /// The identifier of the atom.
-    pub ident: Ident<S>,
+    pub ident: Ident,
     /// Any arguments to the atom.
-    pub args:  Vec<GroundAtom<S>>,
+    pub args:  Vec<GroundAtom>,
 }
-impl<S: Clone> GroundAtom<S> {
+impl GroundAtom {
     /// Creates an equivalent [`Atom`] out of this GroundAtom.
     ///
     /// # Returns
     /// An equivalent [`Atom::Fact`].
     #[inline]
-    pub fn to_atom(&self) -> Atom<S> { Atom::Fact(self.to_fact()) }
+    pub fn to_atom(&self) -> Atom { Atom::Fact(self.to_fact()) }
 
     /// Creates an equivalent [`Fact`] out of this GroundAtom.
     ///
     /// # Returns
     /// An equivalent [`Fact`].
     #[inline]
-    pub fn to_fact(&self) -> Fact<S> { Fact { ident: self.ident.clone(), args: self.args.iter().cloned().map(GroundAtom::into_atom).collect() } }
+    pub fn to_fact(&self) -> Fact { Fact { ident: self.ident.clone(), args: self.args.iter().cloned().map(GroundAtom::into_atom).collect() } }
 }
-impl<S> GroundAtom<S> {
+impl GroundAtom {
     /// Turns this GroundAtom into an [`Atom`].
     ///
     /// # Returns
     /// An equivalent [`Atom::Fact`].
     #[inline]
-    pub fn into_atom(self) -> Atom<S> { Atom::Fact(self.into_fact()) }
+    pub fn into_atom(self) -> Atom { Atom::Fact(self.into_fact()) }
 
     /// Turns this GroundAtom into a [`Fact`].
     ///
     /// # Returns
     /// An equivalent [`Fact`].
     #[inline]
-    pub fn into_fact(self) -> Fact<S> { Fact { ident: self.ident, args: self.args.into_iter().map(GroundAtom::into_atom).collect() } }
+    pub fn into_fact(self) -> Fact { Fact { ident: self.ident, args: self.args.into_iter().map(GroundAtom::into_atom).collect() } }
 }
-impl<S> Atomlike<S> for GroundAtom<S> {
+impl Atomlike for GroundAtom {
     #[inline]
     fn is_constant(&self) -> bool { self.args.is_empty() }
 
     #[inline]
-    fn args<'s>(&'s self) -> impl 's + Iterator<Item = &'s Self> { self.args.iter() }
+    fn args(&self) -> impl Iterator<Item = &Self> { self.args.iter() }
 
     #[inline]
-    fn args_mut<'s>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Self> { self.args.iter_mut() }
+    fn args_mut(&mut self) -> impl Iterator<Item = &mut Self> { self.args.iter_mut() }
 
     #[inline]
     fn is_grounded(&self) -> bool { true }
 
     #[inline]
-    fn vars<'s, 'i>(&'s self) -> impl 's + Iterator<Item = &'s Ident<S>>
-    where
-        'i: 's,
-        Ident<S>: 'i,
-    {
-        None.into_iter()
-    }
+    fn vars(&self) -> impl Iterator<Item = &Ident> { None.into_iter() }
 
     #[inline]
-    fn vars_mut<'s, 'i>(&'s mut self) -> impl 's + Iterator<Item = &'s mut Ident<S>>
-    where
-        'i: 's,
-        Ident<S>: 'i,
-    {
-        None.into_iter()
-    }
+    fn vars_mut(&mut self) -> impl Iterator<Item = &mut Ident> { None.into_iter() }
 }
-impl<'s, S: SpannableBytes<'s>> Display for GroundAtom<S> {
+impl Display for GroundAtom {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         self.ident.fmt(f)?;
@@ -731,15 +683,15 @@ impl<'s, S: SpannableBytes<'s>> Display for GroundAtom<S> {
         Ok(())
     }
 }
-impl<S> TryFrom<Atom<S>> for GroundAtom<S> {
+impl TryFrom<Atom> for GroundAtom {
     type Error = ContainsVariablesError;
 
     #[inline]
-    fn try_from(value: Atom<S>) -> Result<Self, Self::Error> { value.into_ground_atom().ok_or(ContainsVariablesError) }
+    fn try_from(value: Atom) -> Result<Self, Self::Error> { value.into_ground_atom().ok_or(ContainsVariablesError) }
 }
-impl<S> TryFrom<Fact<S>> for GroundAtom<S> {
+impl TryFrom<Fact> for GroundAtom {
     type Error = ContainsVariablesError;
 
     #[inline]
-    fn try_from(value: Fact<S>) -> Result<Self, Self::Error> { value.into_ground_atom().ok_or(ContainsVariablesError) }
+    fn try_from(value: Fact) -> Result<Self, Self::Error> { value.into_ground_atom().ok_or(ContainsVariablesError) }
 }

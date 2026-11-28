@@ -14,30 +14,13 @@
 
 use std::fmt::{Display, Formatter, Result as FResult};
 
-use ast_toolkit::punctuated::Punctuated;
-#[cfg(feature = "railroad")]
-use ast_toolkit::railroad::{ToDelimNode, ToNode, ToNonTerm, railroad as rr};
-use ast_toolkit::span::SpannableBytes;
-use ast_toolkit::tokens::{utf8_delim, utf8_token};
-use better_derive::{Clone, Copy, Debug, Eq, Hash, PartialEq};
+use ast_toolkit2::loc::{Loc, Located};
+use ast_toolkit2::punct::Punctuated;
+use ast_toolkit2::tree::Node;
+use ast_toolkit2::visit::{Visit, VisitMut};
 
 use crate::ast::{Atom, Comma, Dot, Ident, Literal, Rule, RuleBody};
 use crate::ir;
-
-
-/***** HELPERS *****/
-/// Generates the railroad node for the transition identifiers.
-#[inline]
-#[cfg(feature = "railroad")]
-fn railroad_trans_ident() -> Box<dyn rr::Node> {
-    Box::new(rr::Sequence::new(vec![
-        Box::new(rr::Comment::new("regex".into())) as Box<dyn rr::Node>,
-        Box::new(rr::Terminal::new("^#[a-z_-]*$".into())),
-    ]))
-}
-
-
-
 
 
 /***** TOPLEVEL *****/
@@ -48,14 +31,13 @@ fn railroad_trans_ident() -> Box<dyn rr::Node> {
 /// foo :- bar, baz(quz).
 /// foo.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-#[cfg_attr(feature = "railroad", derive(ToNonTerm))]
-#[cfg_attr(feature = "railroad", railroad(prefix(::ast_toolkit::railroad)))]
-pub struct TransitionSpec<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct TransitionSpec {
     /// The list of phrases (rules|transitions) in this program.
-    pub phrases: Vec<Phrase<S>>,
+    pub phrases: Vec<Phrase>,
 }
-impl<'s, S: SpannableBytes<'s>> Display for TransitionSpec<S> {
+impl Display for TransitionSpec {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         for phrase in &self.phrases {
@@ -77,20 +59,18 @@ impl<'s, S: SpannableBytes<'s>> Display for TransitionSpec<S> {
 /// !{ #foo }.
 /// foo :- bar, baz(quz).
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-#[cfg_attr(feature = "railroad", derive(ToNode))]
-#[cfg_attr(feature = "railroad", railroad(prefix(::ast_toolkit::railroad)))]
-pub enum Phrase<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+pub enum Phrase {
     /// It's a postulation of zero or more rules.
-    Postulation(Postulation<S>),
+    Postulation(Postulation),
     /// It's a plain rule.
-    Rule(Rule<S>),
+    Rule(Rule),
     /// It's the definition of a transition.
-    Transition(Transition<S>),
+    Transition(Transition),
     /// It's the trigger of zero or more transitions.
-    Trigger(Trigger<S>),
+    Trigger(Trigger),
 }
-impl<'s, S: SpannableBytes<'s>> Display for Phrase<S> {
+impl Display for Phrase {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         match self {
@@ -111,20 +91,19 @@ impl<'s, S: SpannableBytes<'s>> Display for Phrase<S> {
 /// +{ foo }.
 /// ~{ bar } :- baz(quz).
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct Postulation<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct Postulation {
     /// The operator.
-    pub op: PostulationOp<S>,
-    /// The curly brackets wrapping the postulated facts.
-    pub curly_tokens: Curly<S>,
+    pub op: PostulationOp,
     /// The fact(s) postulated.
-    pub consequents: Punctuated<Atom<S>, Comma<S>>,
+    pub consequents: Curly<Punctuated<Atom, Comma>>,
     /// The tail of the postulation.
-    pub tail: Option<RuleBody<S>>,
+    pub tail: Option<RuleBody>,
     /// The dot token at the end.
-    pub dot: Dot<S>,
+    pub dot: Dot,
 }
-impl<S: Clone> Postulation<S> {
+impl Postulation {
     /// Gets the postulation as a regular rule.
     ///
     /// This is powerful for reasoning, where the postconditions are computed on whether the
@@ -132,9 +111,9 @@ impl<S: Clone> Postulation<S> {
     ///
     /// # Returns
     /// A [`Rule`] that can be used to find out if the post conditions hold.
-    pub fn to_rule(&self) -> ir::Rule<ir::Atom<S>> {
+    pub fn to_rule(&self) -> ir::Rule<ir::Atom> {
         ir::Rule {
-            consequents:     self.consequents.values().map(Atom::compile).collect(),
+            consequents:     self.consequents.content.values().map(Atom::compile).collect(),
             pos_antecedents: self
                 .tail
                 .iter()
@@ -150,13 +129,13 @@ impl<S: Clone> Postulation<S> {
         }
     }
 }
-impl<'s, S: SpannableBytes<'s>> Display for Postulation<S> {
+impl Display for Postulation {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         write!(f, "{}{{", self.op)?;
-        if !self.consequents.is_empty() {
+        if !self.consequents.content.is_empty() {
             write!(f, " ")?;
-            for (i, atom) in self.consequents.values().enumerate() {
+            for (i, atom) in self.consequents.content.values().enumerate() {
                 if i > 0 {
                     write!(f, ",")?;
                     if f.alternate() {
@@ -174,34 +153,16 @@ impl<'s, S: SpannableBytes<'s>> Display for Postulation<S> {
         write!(f, ".")
     }
 }
-#[cfg(feature = "railroad")]
-impl<S> ToNode for Postulation<S> {
-    type Node = rr::Sequence<Box<dyn rr::Node>>;
-
-    #[inline]
-    fn railroad() -> Self::Node {
-        rr::Sequence::new(vec![
-            Box::new(PostulationOp::<S>::railroad()) as Box<dyn rr::Node>,
-            Box::new(Curly::<S>::railroad_open()),
-            Box::new(rr::Repeat::new(Ident::<S>::railroad(), rr::Empty)),
-            Box::new(Curly::<S>::railroad_close()),
-            Box::new(rr::Optional::new(RuleBody::<S>::railroad())),
-            Box::new(Dot::<S>::railroad()),
-        ])
-    }
-}
 
 /// Specifies the possible postulation types.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-#[cfg_attr(feature = "railroad", derive(ToNode))]
-#[cfg_attr(feature = "railroad", railroad(prefix(::ast_toolkit::railroad)))]
-pub enum PostulationOp<S> {
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+pub enum PostulationOp {
     /// Creates facts.
-    Create(Add<S>),
+    Create(Add),
     /// Hides previously created facts.
-    Obfuscate(Squiggly<S>),
+    Obfuscate(Squiggly),
 }
-impl<S> Display for PostulationOp<S> {
+impl Display for PostulationOp {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         match self {
@@ -222,25 +183,24 @@ impl<S> Display for PostulationOp<S> {
 ///     ~{ bar } :- baz(quz).
 /// }.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct Transition<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct Transition {
     /// The identifier of the transition.
-    pub ident: Ident<S>,
-    /// The curly brackets wrapping the postulations.
-    pub curly_tokens: Curly<S>,
+    pub ident: Ident,
     /// The posulations nested inside.
-    pub postulations: Vec<Postulation<S>>,
+    pub postulations: Curly<Vec<Postulation>>,
     /// The dot token at the end.
-    pub dot: Dot<S>,
+    pub dot: Dot,
 }
-impl<'s, S: SpannableBytes<'s>> Display for Transition<S> {
+impl Display for Transition {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         write!(f, "{} {{", self.ident)?;
-        if f.alternate() && !self.postulations.is_empty() {
+        if f.alternate() && !self.postulations.content.is_empty() {
             writeln!(f)?;
         }
-        for post in self.postulations.iter() {
+        for post in self.postulations.content.iter() {
             write!(f, " ")?;
             if f.alternate() {
                 write!(f, "   ")?;
@@ -256,20 +216,6 @@ impl<'s, S: SpannableBytes<'s>> Display for Transition<S> {
         write!(f, "}}")
     }
 }
-#[cfg(feature = "railroad")]
-impl<S> ToNode for Transition<S> {
-    type Node = rr::Sequence<Box<dyn rr::Node>>;
-
-    #[inline]
-    fn railroad() -> Self::Node {
-        rr::Sequence::new(vec![
-            railroad_trans_ident(),
-            Box::new(Curly::<S>::railroad_open()),
-            Box::new(rr::Repeat::new(Postulation::<S>::railroad(), rr::Empty)),
-            Box::new(Curly::<S>::railroad_close()),
-        ])
-    }
-}
 
 
 
@@ -279,25 +225,24 @@ impl<S> ToNode for Transition<S> {
 /// ```plain
 /// !{ #foo }.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct Trigger<S> {
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct Trigger {
     /// The exclamation mark.
-    pub exclaim_token: Exclaim<S>,
-    /// The curly brackets wrapping the transition identifiers.
-    pub curly_tokens: Curly<S>,
+    pub exclaim_token: Exclaim,
     /// The list of transition identifiers triggered.
-    pub idents: Vec<Ident<S>>,
+    pub idents: Curly<Vec<Ident>>,
     /// The dot token at the end.
-    pub dot: Dot<S>,
+    pub dot: Dot,
 }
-impl<'s, S: SpannableBytes<'s>> Display for Trigger<S> {
+impl Display for Trigger {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         write!(f, "!{{")?;
-        if f.alternate() && !self.idents.is_empty() {
+        if f.alternate() && !self.idents.content.is_empty() {
             writeln!(f)?;
         }
-        for ident in &self.idents {
+        for ident in &self.idents.content {
             write!(f, " ")?;
             if f.alternate() {
                 write!(f, "   ")?;
@@ -310,41 +255,40 @@ impl<'s, S: SpannableBytes<'s>> Display for Trigger<S> {
         write!(f, "}}")
     }
 }
-#[cfg(feature = "railroad")]
-impl<S> ToNode for Trigger<S> {
-    type Node = rr::Sequence<Box<dyn rr::Node>>;
-
-    #[inline]
-    fn railroad() -> Self::Node {
-        rr::Sequence::new(vec![
-            Box::new(Exclaim::<S>::railroad()) as Box<dyn rr::Node>,
-            Box::new(Curly::<S>::railroad_open()),
-            Box::new(rr::Repeat::new(railroad_trans_ident(), rr::Empty)),
-            Box::new(Curly::<S>::railroad_close()),
-        ])
-    }
-}
 
 
 
 
 
 /***** TOKENS *****/
-utf8_token!(Add, "+");
-utf8_token!(Squiggly, "~");
-utf8_token!(Exclaim, "!");
-utf8_delim!(Curly, "{", "}");
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[node(term = "+")]
+pub struct Add(pub Loc);
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[node(term = "~")]
+pub struct Squiggly(pub Loc);
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[node(term = "!")]
+pub struct Exclaim(pub Loc);
 
-// Implement their railroads
-#[doc(hidden)]
-#[cfg(feature = "railroad")]
-mod railroad_impl {
-    use ast_toolkit::tokens::{utf8_delim_railroad, utf8_token_railroad};
-
-    use super::*;
-
-    utf8_token_railroad!(Add, "+");
-    utf8_token_railroad!(Squiggly, "~");
-    utf8_token_railroad!(Exclaim, "!");
-    utf8_delim_railroad!(Curly, "{", "}");
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[loc(all)]
+pub struct Curly<T> {
+    pub open:    CurlyOpen,
+    pub content: T,
+    pub close:   CurlyClose,
 }
+impl<T> AsRef<T> for Curly<T> {
+    #[inline(always)]
+    fn as_ref(&self) -> &T { &self.content }
+}
+impl<T> AsMut<T> for Curly<T> {
+    #[inline(always)]
+    fn as_mut(&mut self) -> &mut T { &mut self.content }
+}
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[node(term = "{")]
+pub struct CurlyOpen(pub Loc);
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[node(term = "}")]
+pub struct CurlyClose(pub Loc);

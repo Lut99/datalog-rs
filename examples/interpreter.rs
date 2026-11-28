@@ -17,9 +17,9 @@ use std::path::PathBuf;
 
 use clap::Parser;
 #[cfg(feature = "transitions")]
-use datalog::transitions::{ast::TransitionSpec, interpreter::Effect, parser};
+use datalog::transitions::{ast::TransitionSpec, interpreter::Effect};
 #[cfg(not(feature = "transitions"))]
-use datalog::{ast::Spec, interpreter::KnowledgeBase, parser};
+use datalog::{ast::Spec, interpreter::KnowledgeBase};
 use error_trace::toplevel;
 use humanlog::{DebugMode, HumanLogger};
 use log::{debug, error, info};
@@ -91,10 +91,10 @@ fn main() {
     // Attempt to parse the files
     #[cfg(not(feature = "transitions"))]
     {
-        let mut spec: Spec<(&str, &str)> = Spec { rules: Vec::new() };
+        let mut spec = Spec { rules: Vec::new() };
         for (what, source) in &sources {
             debug!("Parsing file '{what}'...");
-            let file_spec: Spec<(&str, &str)> = match parser::parse::<(&str, &str)>((what, source)) {
+            let file_spec: Spec = match parser::parse((what, source)) {
                 Ok(spec) => spec,
                 Err(err) => {
                     error!("{err}");
@@ -109,7 +109,7 @@ fn main() {
 
         // Alright, now interpret the file
         debug!("Running interpretation of {} rules...", spec.rules.len());
-        let kb: KnowledgeBase<(&str, &str)> = match spec.compile() {
+        let kb: KnowledgeBase = match spec.compile() {
             Ok(spec) => spec.alternating_fixpoint(),
             Err(err) => {
                 error!("Failed to compile spec: {err}");
@@ -122,10 +122,10 @@ fn main() {
     }
     #[cfg(feature = "transitions")]
     {
-        let mut spec: TransitionSpec<(&str, &str)> = TransitionSpec { phrases: Vec::new() };
+        let mut spec: TransitionSpec = TransitionSpec { phrases: Vec::new() };
         for (what, source) in &sources {
             debug!("Parsing file '{what}'...");
-            let file_spec: TransitionSpec<(&str, &str)> = match parser::parse::<(&str, &str)>((what, source)) {
+            let file_spec: TransitionSpec = match parser::parse((what, source)) {
                 Ok(spec) => spec,
                 Err(err) => {
                     error!("{err}");
@@ -140,7 +140,7 @@ fn main() {
 
         // Alright, now interpret the file
         debug!("Running interpretation of {} phrases...", spec.phrases.len());
-        let effects: Vec<Effect<(&str, &str)>> = match spec.run() {
+        let effects: Vec<Effect> = match spec.run() {
             Ok((_, effects)) => effects,
             Err(err) => {
                 error!("Failed to run interpretation: {err}");

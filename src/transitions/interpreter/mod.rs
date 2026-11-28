@@ -20,8 +20,6 @@ pub mod state;
 use std::error;
 use std::fmt::{Display, Formatter, Result as FResult};
 
-use ast_toolkit::span::SpannableBytes;
-use better_derive::{Clone, Debug, Eq, Hash, PartialEq};
 use log::{debug, trace};
 use state::State;
 
@@ -34,13 +32,13 @@ use crate::transitions::ast::{PostulationOp, Transition};
 /***** ERRORS *****/
 /// Defines errors occurring when computing transitions.
 #[derive(Debug)]
-pub enum Error<S> {
+pub enum Error {
     /// Failed to compile an input rule.
-    RuleCompile { err: crate::ir::compile::Error<S> },
+    RuleCompile { err: crate::ir::compile::Error },
     /// A given transition is undefined.
-    UndefinedTransition { ident: Ident<S> },
+    UndefinedTransition { ident: Ident },
 }
-impl<'s, S: SpannableBytes<'s>> Display for Error<S> {
+impl Display for Error {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         match self {
@@ -49,10 +47,10 @@ impl<'s, S: SpannableBytes<'s>> Display for Error<S> {
         }
     }
 }
-impl<'s, S: SpannableBytes<'s>> error::Error for Error<S> {}
-impl<S> From<crate::ir::compile::Error<S>> for Error<S> {
+impl error::Error for Error {}
+impl From<crate::ir::compile::Error> for Error {
     #[inline]
-    fn from(value: crate::ir::compile::Error<S>) -> Self { Self::RuleCompile { err: value } }
+    fn from(value: crate::ir::compile::Error) -> Self { Self::RuleCompile { err: value } }
 }
 
 
@@ -61,10 +59,7 @@ impl<S> From<crate::ir::compile::Error<S>> for Error<S> {
 
 /***** HELPER FUNCTIONS ****/
 /// Computes a [`Spec`] from the given [`State`].
-fn state_to_spec<'s, S: 's + Clone>(
-    rules: impl IntoIterator<Item = &'s Rule<Atom<S>>>,
-    posts: impl IntoIterator<Item = &'s GroundAtom<S>>,
-) -> Spec<Atom<S>> {
+fn state_to_spec<'a, 'b>(rules: impl IntoIterator<Item = &'a Rule<Atom>>, posts: impl IntoIterator<Item = &'b GroundAtom>) -> Spec<Atom> {
     Spec {
         rules: rules
             .into_iter()
@@ -85,13 +80,13 @@ fn state_to_spec<'s, S: 's + Clone>(
 /***** AUXILLARY *****/
 /// Keeps track of effects as they occur during transitions.
 #[derive(Clone, Debug)]
-pub struct Effect<S> {
+pub struct Effect {
     /// The phrase that triggered this effect.
-    pub trigger: EffectTrigger<S>,
+    pub trigger: EffectTrigger,
     /// The denotation after the step.
-    pub kb:      KnowledgeBase<S>,
+    pub kb:      KnowledgeBase,
 }
-impl<S> Effect<S> {
+impl Effect {
     /// Constructor for the Effect that initializes it to an empty one.
     ///
     /// # Arguments
@@ -100,20 +95,20 @@ impl<S> Effect<S> {
     /// # Returns
     /// A new Effect that has yet to be populated.
     #[inline]
-    pub fn new(trigger: impl Into<EffectTrigger<S>>) -> Self { Self { trigger: trigger.into(), kb: KnowledgeBase::new() } }
+    pub fn new(trigger: impl Into<EffectTrigger>) -> Self { Self { trigger: trigger.into(), kb: KnowledgeBase::new() } }
 }
 
 /// The reason that triggered an [`Effect`].
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub enum EffectTrigger<S> {
+pub enum EffectTrigger {
     /// A raw postulation.
-    Postulation(Postulation<S>),
+    Postulation(Postulation),
     /// A trigger.
-    Trigger(Trigger<S>),
+    Trigger(Trigger),
     /// The end of the spec.
     End,
 }
-impl<'s, S: SpannableBytes<'s>> Display for EffectTrigger<S> {
+impl Display for EffectTrigger {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         match self {
@@ -123,15 +118,15 @@ impl<'s, S: SpannableBytes<'s>> Display for EffectTrigger<S> {
         }
     }
 }
-impl<S> From<Postulation<S>> for EffectTrigger<S> {
+impl From<Postulation> for EffectTrigger {
     #[inline]
-    fn from(value: Postulation<S>) -> Self { Self::Postulation(value) }
+    fn from(value: Postulation) -> Self { Self::Postulation(value) }
 }
-impl<S> From<Trigger<S>> for EffectTrigger<S> {
+impl From<Trigger> for EffectTrigger {
     #[inline]
-    fn from(value: Trigger<S>) -> Self { Self::Trigger(value) }
+    fn from(value: Trigger) -> Self { Self::Trigger(value) }
 }
-impl<S> From<()> for EffectTrigger<S> {
+impl From<()> for EffectTrigger {
     #[inline]
     fn from(_value: ()) -> Self { Self::End }
 }
@@ -141,7 +136,7 @@ impl<S> From<()> for EffectTrigger<S> {
 
 
 /***** LIBRARY *****/
-impl<'s, S: 's + Clone + SpannableBytes<'s>> TransitionSpec<S> {
+impl TransitionSpec {
     /// Computes the denotation of the specification after every transition.
     ///
     /// # Returns
@@ -152,11 +147,11 @@ impl<'s, S: 's + Clone + SpannableBytes<'s>> TransitionSpec<S> {
     /// This function can error if the total number of arguments in a rule exceeds
     /// [`STACK_VEC_LEN`](crate::interpreter::interpretation::STACK_VEC_LEN).
     #[inline]
-    pub fn run(&self) -> Result<(State<S>, Vec<Effect<S>>), Error<S>> {
+    pub fn run(&self) -> Result<(State, Vec<Effect>), Error> {
         let mut state = State::new();
 
         // Leave the rest to the mutable interface
-        let effects: Vec<Effect<S>> = self.run_mut(&mut state)?;
+        let effects: Vec<Effect> = self.run_mut(&mut state)?;
         Ok((state, effects))
     }
 
@@ -176,7 +171,7 @@ impl<'s, S: 's + Clone + SpannableBytes<'s>> TransitionSpec<S> {
     /// This function can error if the total number of arguments in a rule exceeds
     /// [`STACK_VEC_LEN`](crate::interpreter::interpretation::STACK_VEC_LEN).
     #[inline]
-    pub fn run_mut(&self, state: &mut State<S>) -> Result<Vec<Effect<S>>, Error<S>> {
+    pub fn run_mut(&self, state: &mut State) -> Result<Vec<Effect>, Error> {
         let State { trans: transitions, rules, posts } = state;
         debug!(
             "Running transitions\n\nTransitionSpec:\n{}\n{}{}\n",
@@ -186,7 +181,7 @@ impl<'s, S: 's + Clone + SpannableBytes<'s>> TransitionSpec<S> {
         );
 
         // Go through everything in the spec!
-        let mut effects: Vec<Effect<S>> = Vec::new();
+        let mut effects: Vec<Effect> = Vec::new();
         for phrase in &self.phrases {
             match phrase {
                 // We collect rules & definitions as we find them.
@@ -204,19 +199,19 @@ impl<'s, S: 's + Clone + SpannableBytes<'s>> TransitionSpec<S> {
                 // Postulations and triggers will trigger inferences
                 Phrase::Postulation(post) => {
                     trace!("--> Postulation '{post}'");
-                    let mut effect: Effect<S> = Effect::new(post.clone());
+                    let mut effect: Effect = Effect::new(post.clone());
 
                     // First, with the current KB, do an inference run to find out which postconditions are derived
-                    let mut spec: Spec<Atom<S>> = state_to_spec(rules.iter(), posts.iter());
+                    let mut spec: Spec<Atom> = state_to_spec(rules.iter(), posts.iter());
                     spec.rules.push(post.to_rule());
                     // NOTE: This function clears the interpretation for us
                     debug!("Running post-condition inference step");
-                    let kb: KnowledgeBase<S> = spec.alternating_fixpoint();
+                    let kb: KnowledgeBase = spec.alternating_fixpoint();
 
                     // Update the state according to the current knowledge base
                     match post.op {
                         PostulationOp::Create(_) => {
-                            for atom in post.consequents.values() {
+                            for atom in post.consequents.content.values() {
                                 let atom = atom.compile();
                                 for atom in atom.concretize_for(kb.truths()) {
                                     if kb.closed_world_truth(&atom) == Some(true) {
@@ -227,7 +222,7 @@ impl<'s, S: 's + Clone + SpannableBytes<'s>> TransitionSpec<S> {
                             }
                         },
                         PostulationOp::Obfuscate(_) => {
-                            for atom in post.consequents.values() {
+                            for atom in post.consequents.content.values() {
                                 let atom = atom.compile();
                                 for atom in atom.concretize_for(kb.truths()) {
                                     if kb.closed_world_truth(&atom) == Some(true) {
@@ -249,32 +244,32 @@ impl<'s, S: 's + Clone + SpannableBytes<'s>> TransitionSpec<S> {
                 },
                 Phrase::Trigger(trigger) => {
                     trace!("--> Trigger '{trigger}'");
-                    let mut effect: Effect<S> = Effect::new(trigger.clone());
+                    let mut effect: Effect = Effect::new(trigger.clone());
 
                     // Process all the rules postulation by all referred transitions
-                    let mut creations: Vec<GroundAtom<S>> = Vec::new();
-                    let mut obfuscations: Vec<GroundAtom<S>> = Vec::new();
-                    for ident in &trigger.idents {
+                    let mut creations: Vec<GroundAtom> = Vec::new();
+                    let mut obfuscations: Vec<GroundAtom> = Vec::new();
+                    for ident in &trigger.idents.content {
                         // Find the transition in the state
                         let irident = ident.compile();
-                        let trans: &Transition<S> = match transitions.get(&irident) {
+                        let trans: &Transition = match transitions.get(&irident) {
                             Some(trans) => trans,
                             None => return Err(Error::UndefinedTransition { ident: irident }),
                         };
 
                         // Handle its postulations
-                        for post in &trans.postulations {
+                        for post in &trans.postulations.content {
                             // First, with the current KB, do an inference run to find out which postconditions are derived
-                            let mut spec: Spec<Atom<S>> = state_to_spec(rules.iter(), posts.iter());
+                            let mut spec: Spec<Atom> = state_to_spec(rules.iter(), posts.iter());
                             spec.rules.push(post.to_rule());
                             // NOTE: This function clears the interpretation for us
                             debug!("Running post-condition inference step");
-                            let kb: KnowledgeBase<S> = spec.alternating_fixpoint();
+                            let kb: KnowledgeBase = spec.alternating_fixpoint();
 
                             // Update the state according to the current knowledge base
                             match post.op {
                                 PostulationOp::Create(_) => {
-                                    for atom in post.consequents.values() {
+                                    for atom in post.consequents.content.values() {
                                         let atom = atom.compile();
                                         for atom in atom.concretize_for(kb.truths()) {
                                             trace!("Considering atom '{atom}' for creation");
@@ -286,7 +281,7 @@ impl<'s, S: 's + Clone + SpannableBytes<'s>> TransitionSpec<S> {
                                     }
                                 },
                                 PostulationOp::Obfuscate(_) => {
-                                    for atom in post.consequents.values() {
+                                    for atom in post.consequents.content.values() {
                                         let atom = atom.compile();
                                         for atom in atom.concretize_for(kb.truths()) {
                                             trace!("Considering atom '{atom}' for obfuscation");
@@ -321,7 +316,7 @@ impl<'s, S: 's + Clone + SpannableBytes<'s>> TransitionSpec<S> {
         }
 
         // Run a final postulation
-        let mut effect: Effect<S> = Effect::new(EffectTrigger::End);
+        let mut effect: Effect = Effect::new(EffectTrigger::End);
         effect.kb.reset();
         state_to_spec(rules.iter(), posts.iter()).alternating_fixpoint_mut(&mut effect.kb);
         effects.push(effect);
@@ -340,7 +335,8 @@ impl<'s, S: 's + Clone + SpannableBytes<'s>> TransitionSpec<S> {
 mod tests {
     use std::collections::HashMap;
 
-    use ast_toolkit::punctuated::Punctuated;
+    use ast_toolkit2::loc::Loc;
+    use ast_toolkit2::punct::Punctuated;
     use datalog_macros::datalog_trans;
 
     use super::*;
@@ -350,34 +346,29 @@ mod tests {
 
 
     /// Makes a [`Postulation`] conveniently.
-    fn make_postulation(
-        create: bool,
-        cons: impl IntoIterator<Item = Atom<(&'static str, &'static str)>>,
-        ants: impl IntoIterator<Item = Literal<(&'static str, &'static str)>>,
-    ) -> Postulation<(&'static str, &'static str)> {
+    fn make_postulation(create: bool, cons: impl IntoIterator<Item = Atom>, ants: impl IntoIterator<Item = Literal>) -> Postulation {
         // Convert the consequents and antecedents first
-        let mut consequents: Punctuated<Atom<(&'static str, &'static str)>, Comma<(&'static str, &'static str)>> = Punctuated::new();
+        let mut consequents: Punctuated<Atom, Comma> = Punctuated::new();
         for (i, con) in cons.into_iter().enumerate() {
             if i > 0 {
-                consequents.push_punct(Comma { span: None });
+                consequents.push_punct(Comma(Loc::new()));
             }
             consequents.push_value(con);
         }
-        let mut antecedents: Punctuated<Literal<(&'static str, &'static str)>, Comma<(&'static str, &'static str)>> = Punctuated::new();
+        let mut antecedents: Punctuated<Literal, Comma> = Punctuated::new();
         for (i, ant) in ants.into_iter().enumerate() {
             if i > 0 {
-                antecedents.push_punct(Comma { span: None });
+                antecedents.push_punct(Comma(Loc::new()));
             }
             antecedents.push_value(ant);
         }
 
         // Now build the rule
         Postulation {
-            op: if create { PostulationOp::Create(Add { span: None }) } else { PostulationOp::Obfuscate(Squiggly { span: None }) },
-            curly_tokens: make_curly(),
-            consequents,
-            tail: if !antecedents.is_empty() { Some(RuleBody { arrow_token: Arrow { span: None }, antecedents }) } else { None },
-            dot: Dot { span: None },
+            op: if create { PostulationOp::Create(Add(Loc::new())) } else { PostulationOp::Obfuscate(Squiggly(Loc::new())) },
+            consequents: make_curly(consequents),
+            tail: if !antecedents.is_empty() { Some(RuleBody { arrow_token: Arrow(Loc::new()), antecedents }) } else { None },
+            dot: Dot(Loc::new()),
         }
     }
 
@@ -388,7 +379,7 @@ mod tests {
         crate::tests::setup_logger();
 
         // Example 5.1 (to assert the original behaviour is preserved)
-        let five_one: TransitionSpec<_> = datalog_trans! {
+        let five_one: TransitionSpec = datalog_trans! {
             #![crate]
             a :- c, not b.
             b :- not a.
@@ -401,13 +392,13 @@ mod tests {
             r :- q.
             r :- not c.
         };
-        let mut effects: Vec<Effect<(&'static str, &'static str)>> = match five_one.run() {
+        let mut effects: Vec<Effect> = match five_one.run() {
             Ok((_, effects)) => effects,
             Err(err) => panic!("{err}"),
         };
         assert_eq!(effects.len(), 1);
 
-        let effect: Effect<(&'static str, &'static str)> = effects.pop().unwrap();
+        let effect: Effect = effects.pop().unwrap();
         assert_eq!(effect.kb.closed_world_truth(&make_ir_ground_atom("a", None)), None);
         assert_eq!(effect.kb.closed_world_truth(&make_ir_ground_atom("b", None)), None);
         assert_eq!(effect.kb.closed_world_truth(&make_ir_ground_atom("c", None)), Some(true));
@@ -424,11 +415,11 @@ mod tests {
         crate::tests::setup_logger();
 
         // Just give the definition of a transition
-        let def: TransitionSpec<_> = datalog_trans! {
+        let def: TransitionSpec = datalog_trans! {
             #![crate]
             #foo {}.
         };
-        let (state, mut effects): (State<(&'static str, &'static str)>, Vec<Effect<(&'static str, &'static str)>>) = match def.run() {
+        let (state, mut effects): (State, Vec<Effect>) = match def.run() {
             Ok(res) => res,
             Err(err) => panic!("{err}"),
         };
@@ -436,15 +427,14 @@ mod tests {
             state.trans,
             HashMap::from([(make_ir_ident("#foo"), Transition {
                 ident: make_ident("#foo"),
-                curly_tokens: make_curly(),
-                postulations: vec![],
-                dot: Dot { span: None },
+                postulations: make_curly(Vec::new()),
+                dot: Dot(Loc::new()),
             })])
         );
         assert!(state.rules.is_empty());
         assert_eq!(effects.len(), 1);
 
-        let effect: Effect<(&'static str, &'static str)> = effects.pop().unwrap();
+        let effect: Effect = effects.pop().unwrap();
         assert_eq!(effect.trigger, EffectTrigger::End);
     }
 
@@ -454,13 +444,13 @@ mod tests {
         crate::tests::setup_logger();
 
         // Just give the definition of a transition
-        let def: TransitionSpec<_> = datalog_trans! {
+        let def: TransitionSpec = datalog_trans! {
             #![crate]
             #bar {
                 +{ foo }.
             }.
         };
-        let (state, mut effects): (State<(&'static str, &'static str)>, Vec<Effect<(&'static str, &'static str)>>) = match def.run() {
+        let (state, mut effects): (State, Vec<Effect>) = match def.run() {
             Ok(res) => res,
             Err(err) => panic!("{err}"),
         };
@@ -468,15 +458,14 @@ mod tests {
             state.trans,
             HashMap::from([(make_ir_ident("#bar"), Transition {
                 ident: make_ident("#bar"),
-                curly_tokens: make_curly(),
-                postulations: vec![make_postulation(true, [make_atom("foo", None)], None)],
-                dot: Dot { span: None },
+                postulations: make_curly(vec![make_postulation(true, [make_atom("foo", None)], None)]),
+                dot: Dot(Loc::new()),
             })])
         );
         assert!(state.rules.is_empty());
         assert_eq!(effects.len(), 1);
 
-        let effect: Effect<(&'static str, &'static str)> = effects.pop().unwrap();
+        let effect: Effect = effects.pop().unwrap();
         assert_eq!(effect.trigger, EffectTrigger::End);
     }
 
@@ -486,14 +475,14 @@ mod tests {
         crate::tests::setup_logger();
 
         // Just give the definition of a transition
-        let def: TransitionSpec<_> = datalog_trans! {
+        let def: TransitionSpec = datalog_trans! {
             #![crate]
             #baz {
                 +{ foo }.
                 ~{ bar } :- baz(quz).
             }.
         };
-        let (state, mut effects): (State<(&'static str, &'static str)>, Vec<Effect<(&'static str, &'static str)>>) = match def.run() {
+        let (state, mut effects): (State, Vec<Effect>) = match def.run() {
             Ok(res) => res,
             Err(err) => panic!("{err}"),
         };
@@ -501,18 +490,17 @@ mod tests {
             state.trans,
             HashMap::from([(make_ir_ident("#baz"), Transition {
                 ident: make_ident("#baz"),
-                curly_tokens: make_curly(),
-                postulations: vec![
+                postulations: make_curly(vec![
                     make_postulation(true, [make_atom("foo", None)], None),
                     make_postulation(false, [make_atom("bar", None)], [Literal::Atom(make_atom("baz", ["quz"]))])
-                ],
-                dot: Dot { span: None },
+                ]),
+                dot: Dot(Loc::new()),
             })])
         );
         assert!(state.rules.is_empty());
         assert_eq!(effects.len(), 1);
 
-        let effect: Effect<(&'static str, &'static str)> = effects.pop().unwrap();
+        let effect: Effect = effects.pop().unwrap();
         assert_eq!(effect.trigger, EffectTrigger::End);
     }
 
@@ -522,23 +510,23 @@ mod tests {
         crate::tests::setup_logger();
 
         // Run two postulations
-        let def: TransitionSpec<_> = datalog_trans! {
+        let def: TransitionSpec = datalog_trans! {
             #![crate]
             foo :- bar.
             +{ bar }.
         };
-        let (_, mut effects): (State<(&'static str, &'static str)>, Vec<Effect<(&'static str, &'static str)>>) = match def.run() {
+        let (_, mut effects): (State, Vec<Effect>) = match def.run() {
             Ok(res) => res,
             Err(err) => panic!("{err}"),
         };
         assert_eq!(effects.len(), 2);
 
-        let effect2: Effect<(&'static str, &'static str)> = effects.pop().unwrap();
+        let effect2: Effect = effects.pop().unwrap();
         assert_eq!(effect2.trigger, EffectTrigger::End);
         assert_eq!(effect2.kb.closed_world_truth(&make_ir_ground_atom("foo", None)), Some(true));
         assert_eq!(effect2.kb.closed_world_truth(&make_ir_ground_atom("bar", None)), Some(true));
 
-        let effect1: Effect<(&'static str, &'static str)> = effects.pop().unwrap();
+        let effect1: Effect = effects.pop().unwrap();
         assert_eq!(effect1.trigger, EffectTrigger::Postulation(make_postulation(true, [make_atom("bar", None)], None)));
         assert_eq!(effect1.kb.closed_world_truth(&make_ir_ground_atom("foo", None)), Some(true));
         assert_eq!(effect1.kb.closed_world_truth(&make_ir_ground_atom("bar", None)), Some(true));
@@ -550,26 +538,26 @@ mod tests {
         crate::tests::setup_logger();
 
         // Run a postulation, then revert it
-        let def: TransitionSpec<_> = datalog_trans! {
+        let def: TransitionSpec = datalog_trans! {
             #![crate]
             +{ foo }.
             ~{ foo }.
         };
-        let (_, mut effects): (State<(&'static str, &'static str)>, Vec<Effect<(&'static str, &'static str)>>) = match def.run() {
+        let (_, mut effects): (State, Vec<Effect>) = match def.run() {
             Ok(res) => res,
             Err(err) => panic!("{err}"),
         };
         assert_eq!(effects.len(), 3);
 
-        let effect3: Effect<(&'static str, &'static str)> = effects.pop().unwrap();
+        let effect3: Effect = effects.pop().unwrap();
         assert_eq!(effect3.trigger, EffectTrigger::End);
         assert_eq!(effect3.kb.closed_world_truth(&make_ir_ground_atom("foo", None)), Some(false));
 
-        let effect2: Effect<(&'static str, &'static str)> = effects.pop().unwrap();
+        let effect2: Effect = effects.pop().unwrap();
         assert_eq!(effect2.trigger, EffectTrigger::Postulation(make_postulation(false, [make_atom("foo", None)], None)));
         assert_eq!(effect2.kb.closed_world_truth(&make_ir_ground_atom("foo", None)), Some(false));
 
-        let effect1: Effect<(&'static str, &'static str)> = effects.pop().unwrap();
+        let effect1: Effect = effects.pop().unwrap();
         assert_eq!(effect1.trigger, EffectTrigger::Postulation(make_postulation(true, [make_atom("foo", None)], None)));
         assert_eq!(effect1.kb.closed_world_truth(&make_ir_ground_atom("foo", None)), Some(true));
     }

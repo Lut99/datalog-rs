@@ -24,20 +24,20 @@ use crate::ir::{Atom, GroundAtom, Ident, Rule};
 /***** LIBRARY *****/
 /// The transition system equivalent of an
 /// [`Interpretation`](crate::interpreter::interpretation::Interpretation).
-#[derive(Clone, better_derive::Debug)]
-pub struct State<S> {
+#[derive(Clone, Debug)]
+pub struct State {
     /// Currently defined transitions.
-    pub trans: HashMap<Ident<S>, Transition<S>>,
+    pub trans: HashMap<Ident, Transition>,
     /// Currently defined rules.
-    pub rules: IndexSet<Rule<Atom<S>>>,
+    pub rules: IndexSet<Rule<Atom>>,
     /// Any facts that are currently postulated (somehow).
-    pub posts: IndexSet<GroundAtom<S>>,
+    pub posts: IndexSet<GroundAtom>,
 }
-impl<S> Default for State<S> {
+impl Default for State {
     #[inline]
     fn default() -> Self { Self::new() }
 }
-impl<S> State<S> {
+impl State {
     /// Constructor for the State that initializes it to an empty one.
     ///
     /// # Returns

@@ -13,7 +13,7 @@
 //
 
 use proc_macro2::{Span, TokenStream as TokenStream2};
-use quote::{ToTokens, quote_spanned};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned as _;
@@ -45,11 +45,12 @@ fn serialize_not(not: &Token![!]) -> TokenStream2 {
 ///
 /// # Returns
 /// A [`TokenStream2`] that represents the serialized curly brackets.
-fn serialize_brace(brace: &Brace) -> TokenStream2 {
+fn serialize_brace<T: ToTokens>(content: &T, brace: &Brace) -> TokenStream2 {
     let (crate_path, _): (CratePath, FromStr) = Default::default();
     quote_spanned! { brace.span.join() => #crate_path::transitions::ast::Curly {
-        open: #crate_path::transitions::ast::CurlyOpen { span: ::std::option::Option::None },
-        close: #crate_path::transitions::ast::CurlyClose { span: ::std::option::Option::None },
+        open: #crate_path::transitions::ast::CurlyOpen(#crate_path::ast::Loc::new()),
+        content: #content,
+        close: #crate_path::transitions::ast::CurlyClose(#crate_path::ast::Loc::new()),
     } }
 }
 
@@ -158,7 +159,7 @@ impl ToTokens for Postulation {
             quote_spanned! {
                 colon.span =>
                 Some(#crate_path::ast::RuleBody {
-                    arrow_token: #crate_path::ast::Arrow { span: ::std::option::Option::None, },
+                    arrow_token: #crate_path::ast::Arrow(#crate_path::ast::Loc::new()),
                     antecedents: #antecedents_tokens,
                 })
             }
@@ -168,15 +169,14 @@ impl ToTokens for Postulation {
 
         // Finally, serialize the rule!
         let op: &PostulationOp = &self.op;
-        let curly_tokens: TokenStream2 = serialize_brace(&self.brace);
+        let consequents_tokens: TokenStream2 = serialize_brace(&consequents_tokens, &self.brace);
         tokens.extend(quote_spanned! {
             consequents_tokens.span() =>
             #crate_path::transitions::ast::Postulation {
                 op: #op,
-                curly_tokens: #curly_tokens,
                 consequents: #consequents_tokens,
                 tail: #antecedents_tokens,
-                dot: #crate_path::ast::Dot { span: ::std::option::Option::None },
+                dot: #crate_path::ast::Dot(#crate_path::ast::Loc::new()),
             }
         });
     }
@@ -221,14 +221,13 @@ impl ToTokens for Transition {
 
         // OK, write the final struct
         let ident: &TransIdent = &self.ident;
-        let curly_tokens: TokenStream2 = serialize_brace(&self.brace);
         let posts: Vec<TokenStream2> = self.posts.iter().map(Postulation::to_token_stream).collect();
+        let posts: TokenStream2 = serialize_brace(&quote! { ::std::vec![#(#posts),*] }, &self.brace);
         tokens.extend(quote_spanned! { Span::call_site() =>
             #crate_path::transitions::ast::Transition {
                 ident: #ident,
-                curly_tokens: #curly_tokens,
-                postulations: ::std::vec![#(#posts),*],
-                dot: #crate_path::ast::Dot { span: ::std::option::Option::None },
+                postulations: #posts,
+                dot: #crate_path::ast::Dot(#crate_path::ast::Loc::new()),
             }
         })
     }
@@ -273,14 +272,13 @@ impl ToTokens for Trigger {
 
         // OK, write the final struct
         let exclaim: TokenStream2 = serialize_not(&self.not);
-        let curly_tokens: TokenStream2 = serialize_brace(&self.brace);
         let idents: Vec<TokenStream2> = self.idents.iter().map(TransIdent::to_token_stream).collect();
+        let idents: TokenStream2 = serialize_brace(&quote! { ::std::vec![#(#idents),*] }, &self.brace);
         tokens.extend(quote_spanned! { Span::call_site() =>
             #crate_path::transitions::ast::Trigger {
                 exclaim_token: #exclaim,
-                curly_tokens: #curly_tokens,
-                idents: ::std::vec![#(#idents),*],
-                dot: #crate_path::ast::Dot { span: ::std::option::Option::None },
+                idents: #idents,
+                dot: #crate_path::ast::Dot(#crate_path::ast::Loc::new()),
             }
         })
     }
@@ -310,10 +308,10 @@ impl ToTokens for PostulationOp {
         // Write the appropriate postulation op
         match self {
             Self::Create(p) => tokens.extend(quote_spanned! { p.span() =>
-                #crate_path::transitions::ast::PostulationOp::Create(#crate_path::transitions::ast::Add { span: ::std::option::Option::None })
+                #crate_path::transitions::ast::PostulationOp::Create(#crate_path::transitions::ast::Add(#crate_path::ast::Loc::new()))
             }),
             Self::Obfuscate(t) => tokens.extend(quote_spanned! { t.span() =>
-                #crate_path::transitions::ast::PostulationOp::Obfuscate(#crate_path::transitions::ast::Squiggly { span: ::std::option::Option::None })
+                #crate_path::transitions::ast::PostulationOp::Obfuscate(#crate_path::transitions::ast::Squiggly(#crate_path::ast::Loc::new()))
             }),
         }
     }
@@ -345,7 +343,7 @@ impl ToTokens for TransIdent {
 
         // We can write it in one go
         tokens.extend(
-            quote_spanned! { span => #crate_path::ast::Ident { value: ::std::string::String::from(#value), span: ::std::option::Option::None } },
+            quote_spanned! { span => #crate_path::ast::Ident { value: ::std::string::String::from(#value), loc: #crate_path::ast::Loc::new() } },
         );
     }
 }

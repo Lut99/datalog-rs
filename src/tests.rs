@@ -14,8 +14,10 @@
 
 #![allow(unused)]
 
+use ast_toolkit2::loc::Loc;
+
 use crate::ast::{
-    Arrow, Atom, Comma, Dot, Fact, FactArgs, Ident, Literal, NegAtom, Not, Parens, ParensClose, ParensOpen, Punctuated, Rule, RuleBody, Span,
+    Arrow, Atom, Comma, Dot, Fact, FactArgs, Ident, Literal, NegAtom, Not, Parens, ParensClose, ParensOpen, Punctuated, Rule, RuleBody,
 };
 #[cfg(feature = "ir")]
 use crate::ir;
@@ -75,59 +77,56 @@ pub fn make_ir_rule<A>(
 
 /// Makes an [`ir::Atom`] conveniently.
 #[cfg(feature = "interpreter")]
-pub fn make_ir_atom(name: &'static str, args: impl IntoIterator<Item = &'static str>) -> ir::Atom<(&'static str, &'static str)> {
-    let mut factory = ir::Ident::<(&'static str, &'static str)>::factory();
+pub fn make_ir_atom(name: &'static str, args: impl IntoIterator<Item = &'static str>) -> ir::Atom {
+    let mut factory = ir::Ident::factory();
 
     // Make the punctuation
-    let mut vals: Vec<ir::Atom<(&'static str, &'static str)>> = Vec::new();
+    let mut vals: Vec<ir::Atom> = Vec::new();
     for arg in args {
         // Either push as atom or as variable
         vals.push(if arg.chars().next().unwrap_or_else(|| panic!("Empty argument given")).is_uppercase() {
-            ir::Atom::Var(factory.create(arg.into(), None))
+            ir::Atom::Var(factory.create(arg.into(), Loc::new()))
         } else {
-            ir::Atom::Fact(ir::Fact { ident: factory.create(arg.into(), None), args: vec![] })
+            ir::Atom::Fact(ir::Fact { ident: factory.create(arg.into(), Loc::new()), args: vec![] })
         })
     }
 
     // Make the atom
-    ir::Atom::Fact(ir::Fact { ident: factory.create(name.into(), None), args: vals })
+    ir::Atom::Fact(ir::Fact { ident: factory.create(name.into(), Loc::new()), args: vals })
 }
 
 /// Makes an [`ir::GroundAtom`] conveniently.
 #[cfg(feature = "interpreter")]
-pub fn make_ir_ground_atom(name: &'static str, args: impl IntoIterator<Item = &'static str>) -> ir::GroundAtom<(&'static str, &'static str)> {
-    let mut factory = ir::Ident::<(&'static str, &'static str)>::factory();
+pub fn make_ir_ground_atom(name: &'static str, args: impl IntoIterator<Item = &'static str>) -> ir::GroundAtom {
+    let mut factory = ir::Ident::factory();
     ir::GroundAtom {
-        ident: factory.create(name.into(), None),
-        args:  args.into_iter().map(|a| ir::GroundAtom { ident: factory.create(a.into(), None), args: vec![] }).collect(),
+        ident: factory.create(name.into(), Loc::new()),
+        args:  args.into_iter().map(|a| ir::GroundAtom { ident: factory.create(a.into(), Loc::new()), args: vec![] }).collect(),
     }
 }
 
 /// Makes an [`ir::Ident`] conveniently.
-pub fn make_ir_ident(value: &'static str) -> ir::Ident<(&'static str, &'static str)> {
+pub fn make_ir_ident(value: &'static str) -> ir::Ident {
     // Make the atom
-    ir::Ident::new(value.into(), None)
+    ir::Ident::new(value.into(), Loc::new())
 }
 
 
 
 /// Makes a [`Rule`] conveniently.
-pub fn make_rule(
-    cons: impl IntoIterator<Item = Atom<(&'static str, &'static str)>>,
-    ants: impl IntoIterator<Item = Literal<(&'static str, &'static str)>>,
-) -> Rule<(&'static str, &'static str)> {
+pub fn make_rule(cons: impl IntoIterator<Item = Atom>, ants: impl IntoIterator<Item = Literal>) -> Rule {
     // Convert the consequents and antecedents first
-    let mut consequents: Punctuated<Atom<(&'static str, &'static str)>, Comma<(&'static str, &'static str)>> = Punctuated::new();
+    let mut consequents: Punctuated<Atom, Comma> = Punctuated::new();
     for (i, con) in cons.into_iter().enumerate() {
         if i > 0 {
-            consequents.push_punct(Comma { span: None });
+            consequents.push_punct(Comma(Loc::new()));
         }
         consequents.push_value(con);
     }
-    let mut antecedents: Punctuated<Literal<(&'static str, &'static str)>, Comma<(&'static str, &'static str)>> = Punctuated::new();
+    let mut antecedents: Punctuated<Literal, Comma> = Punctuated::new();
     for (i, ant) in ants.into_iter().enumerate() {
         if i > 0 {
-            antecedents.push_punct(Comma { span: None });
+            antecedents.push_punct(Comma(Loc::new()));
         }
         antecedents.push_value(ant);
     }
@@ -135,30 +134,30 @@ pub fn make_rule(
     // Now build the rule
     Rule {
         consequents,
-        tail: if !antecedents.is_empty() { Some(RuleBody { arrow_token: Arrow { span: None }, antecedents }) } else { None },
-        dot: Dot { span: None },
+        tail: if !antecedents.is_empty() { Some(RuleBody { arrow_token: Arrow(Loc::new()), antecedents }) } else { None },
+        dot: Dot(Loc::new()),
     }
 }
 
 
 
 /// Makes a [`Literal`] conveniently.
-pub fn make_lit(polarity: bool, name: &'static str, args: impl IntoIterator<Item = &'static str>) -> Literal<(&'static str, &'static str)> {
+pub fn make_lit(polarity: bool, name: &'static str, args: impl IntoIterator<Item = &'static str>) -> Literal {
     if polarity {
         Literal::Atom(make_atom(name, args))
     } else {
-        Literal::NegAtom(NegAtom { not_token: Not { span: None }, atom: make_atom(name, args) })
+        Literal::NegAtom(NegAtom { not_token: Not(Loc::new()), atom: make_atom(name, args) })
     }
 }
 
 /// Makes an [`Atom`] conveniently.
 #[track_caller]
-pub fn make_atom(name: &'static str, args: impl IntoIterator<Item = &'static str>) -> Atom<(&'static str, &'static str)> {
+pub fn make_atom(name: &'static str, args: impl IntoIterator<Item = &'static str>) -> Atom {
     // Make the punctuation
-    let mut punct: Punctuated<Atom<(&'static str, &'static str)>, Comma<(&'static str, &'static str)>> = Punctuated::new();
+    let mut punct: Punctuated<Atom, Comma> = Punctuated::new();
     for (i, arg) in args.into_iter().enumerate() {
         // Either push as atom or as variable
-        let arg: Atom<(&'static str, &'static str)> = if arg.chars().next().unwrap_or_else(|| panic!("Empty argument given")).is_uppercase() {
+        let arg: Atom = if arg.chars().next().unwrap_or_else(|| panic!("Empty argument given")).is_uppercase() {
             Atom::Var(Ident::new(arg.into()))
         } else {
             Atom::Fact(Fact { ident: Ident::new(arg.into()), args: None })
@@ -168,7 +167,7 @@ pub fn make_atom(name: &'static str, args: impl IntoIterator<Item = &'static str
         if i == 0 {
             punct.push_value(arg);
         } else {
-            punct.push_punct(Comma { span: None });
+            punct.push_punct(Comma(Loc::new()));
             punct.push_value(arg);
         }
     }
@@ -177,7 +176,7 @@ pub fn make_atom(name: &'static str, args: impl IntoIterator<Item = &'static str
     Atom::Fact(Fact {
         ident: Ident::new(name.into()),
         args:  if !punct.is_empty() {
-            Some(FactArgs { paren_tokens: Parens { open: ParensOpen { span: None }, close: ParensClose { span: None } }, args: punct })
+            Some(FactArgs { args: Parens { open: ParensOpen(Loc::new()), content: punct, close: ParensClose(Loc::new()) } })
         } else {
             None
         },
@@ -187,14 +186,14 @@ pub fn make_atom(name: &'static str, args: impl IntoIterator<Item = &'static str
 
 
 /// Makes an [`Ident`] conveniently.
-pub fn make_ident(value: &'static str) -> Ident<(&'static str, &'static str)> {
+pub fn make_ident(value: &'static str) -> Ident {
     // Make the atom
     Ident::new(value.into())
 }
 
 /// Makes a [`Curly`] conveniently.
 #[cfg(feature = "transitions")]
-pub fn make_curly() -> Curly<(&'static str, &'static str)> {
+pub fn make_curly<T>(content: T) -> Curly<T> {
     // Make the atom
-    Curly { open: CurlyOpen { span: None }, close: CurlyClose { span: None } }
+    Curly { open: CurlyOpen(Loc::new()), content, close: CurlyClose(Loc::new()) }
 }
