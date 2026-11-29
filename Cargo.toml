@@ -26,7 +26,7 @@ log = { version = "0.4.0", optional = true }
 parking_lot = "0.12.0"
 paste = "1.0.0"
 
-ast-toolkit2 = { git = "https://github.com/Lut99/ast-toolkit2-rs", features = ["decl-macros", "loc", "nibble", "proc-macros", "punct", "tree", "visit"], rev = "4954822aab332d353f4e187cfa897cb9af1e729c" }
+ast-toolkit2 = { git = "https://github.com/Lut99/ast-toolkit2-rs", features = ["decl-macros", "loc", "nibble", "proc-macros", "punct", "tree", "visit"], rev = "e5f73bd" }
 
 datalog-macros = { path = "./macros", optional = true }
 

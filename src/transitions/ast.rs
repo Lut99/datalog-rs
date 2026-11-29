@@ -13,6 +13,7 @@
 //
 
 use std::fmt::{Display, Formatter, Result as FResult};
+use std::ops::{Deref, DerefMut};
 
 use ast_toolkit2::loc::{Loc, Located};
 use ast_toolkit2::punct::Punctuated;
@@ -278,13 +279,15 @@ pub struct Curly<T> {
     pub content: T,
     pub close:   CurlyClose,
 }
-impl<T> AsRef<T> for Curly<T> {
+impl<T> Deref for Curly<T> {
+    type Target = T;
+
     #[inline(always)]
-    fn as_ref(&self) -> &T { &self.content }
+    fn deref(&self) -> &Self::Target { &self.content }
 }
-impl<T> AsMut<T> for Curly<T> {
+impl<T> DerefMut for Curly<T> {
     #[inline(always)]
-    fn as_mut(&mut self) -> &mut T { &mut self.content }
+    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.content }
 }
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[node(term = "{")]

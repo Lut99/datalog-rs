@@ -14,6 +14,7 @@
 
 // Imports
 use std::fmt::{Display, Formatter, Result as FResult};
+use std::ops::{Deref, DerefMut};
 
 pub use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::Located;
@@ -36,7 +37,7 @@ pub use datalog_macros::datalog;
 /// foo :- bar, baz(quz).
 /// foo.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub struct Spec {
     /// The list of rules in this program.
@@ -62,7 +63,7 @@ impl Display for Spec {
 /// foo :- bar, baz(quz).
 /// foo.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub struct Rule {
     /// A list of consequents (i.e., instances produced by this rule).
@@ -128,7 +129,7 @@ impl Display for Rule {
 /// ```plain
 /// :- foo, bar(baz)
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub struct RuleBody {
     /// The arrow token.
@@ -178,7 +179,7 @@ impl Display for RuleBody {
 /// foo(bar)
 /// not foo
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub enum Literal {
     /// Non-negated atom.
@@ -250,7 +251,7 @@ impl Display for Literal {
 /// not foo
 /// not foo(bar)
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Node, Located, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Node, Located, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub struct NegAtom {
     /// The not-token.
@@ -276,7 +277,7 @@ impl Display for NegAtom {
 /// foo(bar, Baz)
 /// Bar
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 pub enum Atom {
     /// It's a Fact.
     ///
@@ -403,7 +404,7 @@ impl Display for Atom {
 /// foo
 /// foo(bar, Baz)
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub struct Fact {
     /// The identifier itself.
@@ -506,6 +507,21 @@ impl Display for FactArgs {
         write!(f, ")")
     }
 }
+// NOTE: Manual implementation to avoid generic overload
+impl Parsable<u8> for FactArgs {
+    type Formatter = <Parens<Punctuated<Atom, Comma>> as Parsable<u8>>::Formatter;
+    type Error = <Parens<Punctuated<Atom, Comma>> as Parsable<u8>>::Error;
+
+    #[inline]
+    fn expects() -> Self::Formatter { <Parens<Punctuated<Atom, Comma>> as Parsable<u8>>::expects() }
+
+    #[inline]
+    fn parse(
+        input: ast_toolkit2::prelude::Slice<u8>,
+    ) -> Result<(Self, ast_toolkit2::prelude::Slice<u8>), ast_toolkit2::nibble::NibbleError<Self::Formatter, Self::Error>> {
+        <Parens<Punctuated<Atom, Comma>> as Parsable<u8>>::parse(input)
+    }
+}
 
 
 
@@ -515,7 +531,8 @@ impl Display for FactArgs {
 /// ```plain
 /// foo
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, PartialOrd, Ord, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, PartialOrd, Ord, Visit, VisitMut)]
+#[node(lit = "^[a-z][a-zA-Z][0-9]+")]
 pub struct Ident {
     /// The value of the identifier itself.
     #[visit(skip)]
@@ -555,20 +572,22 @@ pub struct Dot(pub Loc);
 #[node(term = "not")]
 pub struct Not(pub Loc);
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub struct Parens<T> {
     pub open:    ParensOpen,
     pub content: T,
     pub close:   ParensClose,
 }
-impl<T> AsRef<T> for Parens<T> {
+impl<T> Deref for Parens<T> {
+    type Target = T;
+
     #[inline(always)]
-    fn as_ref(&self) -> &T { &self.content }
+    fn deref(&self) -> &Self::Target { &self.content }
 }
-impl<T> AsMut<T> for Parens<T> {
+impl<T> DerefMut for Parens<T> {
     #[inline(always)]
-    fn as_mut(&mut self) -> &mut T { &mut self.content }
+    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.content }
 }
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[node(term = "(")]
