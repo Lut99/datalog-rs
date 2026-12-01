@@ -13,8 +13,10 @@
 //
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use ast_toolkit2::nibble::{Parsable as _, Slice};
+use ast_toolkit2::sources::Sources;
 use clap::Parser;
 #[cfg(feature = "transitions")]
 use datalog::transitions::{ast::TransitionSpec, interpreter::Effect};
@@ -75,16 +77,28 @@ fn main() {
     }
 
     // Attempt to load the files
-    let mut sources: Vec<(String, String)> = Vec::with_capacity(args.paths.len());
+    let mut slices = Vec::<(u64, &Path, Slice<u8>)>::with_capacity(args.paths.len());
+    let mut sources = Sources::with_capacity(args.paths.len());
     for path in &args.paths {
+        // Both open and load the file
         debug!("Reading input file '{}'...", path.display());
-        sources.push((path.display().to_string(), match fs::read_to_string(&path) {
-            Ok(input) => input,
+        let id: u64 = match sources.add_file(path.display().to_string(), &path) {
+            Ok(id) => id,
+            Err(err) => {
+                error!("{}", toplevel!(("Failed to open input file '{}'", path.display()), err));
+                std::process::exit(1);
+            },
+        };
+        let slice: Slice<u8> = match sources.load_slice(id, ..) {
+            Ok(slice) => slice,
             Err(err) => {
                 error!("{}", toplevel!(("Failed to load input file '{}'", path.display()), err));
                 std::process::exit(1);
             },
-        }));
+        };
+
+        // Store some things conveniently
+        slices.push((id, path, slice));
     }
     debug!("Loaded {} file(s)", sources.len());
 
@@ -123,16 +137,21 @@ fn main() {
     #[cfg(feature = "transitions")]
     {
         let mut spec: TransitionSpec = TransitionSpec { phrases: Vec::new() };
-        for (what, source) in &sources {
-            debug!("Parsing file '{what}'...");
-            let file_spec: TransitionSpec = match parser::parse((what, source)) {
+        for (_, name, slice) in &slices {
+            debug!("Parsing file {name:?}...");
+            let (file_spec, rem) = match TransitionSpec::parse(*slice) {
                 Ok(spec) => spec,
                 Err(err) => {
                     error!("{err}");
-                    error!("Syntax error while parsing input file '{what}' (see output above)");
+                    error!("Syntax error while parsing input file {name:?} (see output above)");
                     std::process::exit(1);
                 },
             };
+            if !rem.is_empty() {
+                error!("Not all input was processed");
+                error!("Syntax error while parsing input file {name:?} (see output above)");
+                std::process::exit(1);
+            }
 
             // Merge this one with the existing one
             spec.phrases.extend(file_spec.phrases);

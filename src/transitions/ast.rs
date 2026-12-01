@@ -16,6 +16,7 @@ use std::fmt::{Display, Formatter, Result as FResult};
 use std::ops::{Deref, DerefMut};
 
 use ast_toolkit2::loc::{Loc, Located};
+use ast_toolkit2::nibble::Parsable;
 use ast_toolkit2::punct::Punctuated;
 use ast_toolkit2::tree::Node;
 use ast_toolkit2::visit::{Visit, VisitMut};
@@ -32,7 +33,7 @@ use crate::ir;
 /// foo :- bar, baz(quz).
 /// foo.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub struct TransitionSpec {
     /// The list of phrases (rules|transitions) in this program.
@@ -60,7 +61,7 @@ impl Display for TransitionSpec {
 /// !{ #foo }.
 /// foo :- bar, baz(quz).
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 pub enum Phrase {
     /// It's a postulation of zero or more rules.
     Postulation(Postulation),
@@ -92,7 +93,7 @@ impl Display for Phrase {
 /// +{ foo }.
 /// ~{ bar } :- baz(quz).
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub struct Postulation {
     /// The operator.
@@ -156,7 +157,7 @@ impl Display for Postulation {
 }
 
 /// Specifies the possible postulation types.
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Parsable, Node, PartialEq, Visit, VisitMut)]
 pub enum PostulationOp {
     /// Creates facts.
     Create(Add),
@@ -184,7 +185,7 @@ impl Display for PostulationOp {
 ///     ~{ bar } :- baz(quz).
 /// }.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub struct Transition {
     /// The identifier of the transition.
@@ -226,7 +227,7 @@ impl Display for Transition {
 /// ```plain
 /// !{ #foo }.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub struct Trigger {
     /// The exclamation mark.
@@ -262,17 +263,17 @@ impl Display for Trigger {
 
 
 /***** TOKENS *****/
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[node(term = "+")]
 pub struct Add(pub Loc);
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[node(term = "~")]
 pub struct Squiggly(pub Loc);
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[node(term = "!")]
 pub struct Exclaim(pub Loc);
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[loc(all)]
 pub struct Curly<T> {
     pub open:    CurlyOpen,
@@ -289,9 +290,9 @@ impl<T> DerefMut for Curly<T> {
     #[inline(always)]
     fn deref_mut(&mut self) -> &mut Self::Target { &mut self.content }
 }
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[node(term = "{")]
 pub struct CurlyOpen(pub Loc);
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
 #[node(term = "}")]
 pub struct CurlyClose(pub Loc);

@@ -485,7 +485,8 @@ impl Display for Fact {
 // NOTE: We implement `Clone`, `Debug`, `Eq`, `Hash` and `PartialEq` manually to prevent an endless
 // cycle in deriving that `Punctuated<Atom, Comma>` implements one of those traits (since the
 // question of whether it does depends on `Atom`, which transitively depends on `FactArgs`).
-#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[parse(recursive = "arguments to a fact")]
 #[loc(all)]
 pub struct FactArgs {
     /// The parenthesis with the arguments.
@@ -505,21 +506,6 @@ impl Display for FactArgs {
             arg.fmt(f)?;
         }
         write!(f, ")")
-    }
-}
-// NOTE: Manual implementation to avoid generic overload
-impl Parsable<u8> for FactArgs {
-    type Formatter = <Parens<Punctuated<Atom, Comma>> as Parsable<u8>>::Formatter;
-    type Error = <Parens<Punctuated<Atom, Comma>> as Parsable<u8>>::Error;
-
-    #[inline]
-    fn expects() -> Self::Formatter { <Parens<Punctuated<Atom, Comma>> as Parsable<u8>>::expects() }
-
-    #[inline]
-    fn parse(
-        input: ast_toolkit2::prelude::Slice<u8>,
-    ) -> Result<(Self, ast_toolkit2::prelude::Slice<u8>), ast_toolkit2::nibble::NibbleError<Self::Formatter, Self::Error>> {
-        <Parens<Punctuated<Atom, Comma>> as Parsable<u8>>::parse(input)
     }
 }
 
