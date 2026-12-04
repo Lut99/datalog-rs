@@ -47,7 +47,7 @@ macro_rules! token_punct_impl {
 /***** TESTS *****/
 #[test]
 fn test_parse_arrow() {
-    token_punct_impl!(Arrow, "->");
+    token_punct_impl!(Arrow, ":-");
 }
 #[test]
 fn test_parse_comma() {

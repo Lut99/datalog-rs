@@ -600,7 +600,7 @@ impl Display for Ident {
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
 #[cfg_attr(feature = "parser", parse(whitespace))]
-#[node(term = "->")]
+#[node(term = ":-")]
 pub struct Arrow(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
