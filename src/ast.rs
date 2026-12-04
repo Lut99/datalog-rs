@@ -204,6 +204,14 @@ impl Display for RuleBody {
 #[cfg_attr(feature = "parser", derive(Parsable))]
 #[loc(all)]
 pub enum Literal {
+    /// Negated atom.
+    ///
+    /// # Syntax
+    /// ```plain
+    /// not foo
+    /// ```
+    // NOTE: MUST BE BEFORE ATOM OR ELSE PARSE ORDER SHITS ITSELF
+    NegAtom(NegAtom),
     /// Non-negated atom.
     ///
     /// # Syntax
@@ -212,13 +220,6 @@ pub enum Literal {
     /// foo(bar)
     /// ```
     Atom(Atom),
-    /// Negated atom.
-    ///
-    /// # Syntax
-    /// ```plain
-    /// not foo
-    /// ```
-    NegAtom(NegAtom),
 }
 impl Literal {
     /// Returns the polarity of the literal.
