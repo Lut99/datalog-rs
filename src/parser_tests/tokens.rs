@@ -14,7 +14,7 @@
 
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::nibble::error::Needed;
-use ast_toolkit2::nibble::macros::SeqFormatter3;
+use ast_toolkit2::nibble::macros::seqs::*;
 use ast_toolkit2::nibble::{NibbleError, Parsable as _, Slice};
 
 use crate::ast::{Arrow, Comma, Dot, Not, Parens, ParensClose, ParensOpen};
