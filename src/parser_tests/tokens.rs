@@ -14,6 +14,7 @@
 
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::nibble::error::Needed;
+use ast_toolkit2::nibble::macros::CutError;
 use ast_toolkit2::nibble::macros::seqs::*;
 use ast_toolkit2::nibble::{NibbleError, Parsable as _, Slice};
 
@@ -88,8 +89,14 @@ fn test_parse_parens() {
         ))
     );
     assert_eq!(Parens::<Dot>::parse(input2), Err(NibbleError::Unmatched(SeqFormatter3("\"(\"", "\".\"", "\")\""), Loc::encapsulate_range(0, ..1))));
-    assert_eq!(Parens::<Dot>::parse(input3), Err(NibbleError::Unmatched(SeqFormatter3("\"(\"", "\".\"", "\")\""), Loc::encapsulate_range(0, 2..3))));
-    assert_eq!(Parens::<Dot>::parse(input4), Err(NibbleError::Unmatched(SeqFormatter3("\"(\"", "\".\"", "\")\""), Loc::encapsulate_range(0, 1..2))));
+    assert_eq!(
+        Parens::<Dot>::parse(input3),
+        Err(NibbleError::Error(Error3::Parser3(CutError(NibbleError::Unmatched("\")\"", Loc::encapsulate_range(0, 2..3))))))
+    );
+    assert_eq!(
+        Parens::<Dot>::parse(input4),
+        Err(NibbleError::Error(Error3::Parser2(CutError(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, 1..2))))))
+    );
     assert_eq!(
         Parens::<Dot>::parse(input5),
         Err(NibbleError::NotEnough(SeqFormatter3("\"(\"", "\".\"", "\")\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, ())))

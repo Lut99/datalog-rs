@@ -155,6 +155,7 @@ pub struct RuleBody {
     /// The arrow token.
     pub arrow_token: Arrow,
     /// The list of antecedents.
+    #[cfg_attr(feature = "parser", parse(cut))]
     pub antecedents: Punctuated<Literal, Comma>,
 }
 impl RuleBody {
@@ -279,6 +280,7 @@ pub struct NegAtom {
     /// The not-token.
     pub not_token: Not,
     /// The atom that was negated.
+    #[cfg_attr(feature = "parser", parse(cut))]
     pub atom:      Atom,
 }
 impl Display for NegAtom {
@@ -620,6 +622,7 @@ pub struct Not(pub Loc);
 #[loc(all)]
 pub struct Parens<T> {
     pub open:    ParensOpen,
+    #[cfg_attr(feature = "parser", parse(cut))]
     pub content: T,
     pub close:   ParensClose,
 }

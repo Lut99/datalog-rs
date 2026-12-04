@@ -5,10 +5,13 @@
 //!   Defines parser tests for datalog atoms.
 //
 
+use std::convert::Infallible;
+
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::nibble::error::{Needed, NibbleError};
 use ast_toolkit2::nibble::impls::option::OptionFormatter;
 use ast_toolkit2::nibble::macros::seqs::*;
+use ast_toolkit2::nibble::macros::{CutError, DynError};
 use ast_toolkit2::nibble::{Parsable as _, Slice};
 use ast_toolkit2::punct::{Punctuated, punct};
 
@@ -17,7 +20,101 @@ use crate::ast::{Atom, Comma, Fact, FactArgs, Ident, Parens, ParensClose, Parens
 
 /***** TESTS *****/
 #[test]
-fn test_parse_atom() {}
+fn test_parse_atom() {
+    let input1 = Slice::with_raw_id(0, b"qux()");
+    let input2 = Slice::with_raw_id(0, b"qux(foo)");
+    let input3 = Slice::with_raw_id(0, b"qux(Bar, baz)");
+    let input4 = Slice::with_raw_id(0, b"foo");
+    let input5 = Slice::with_raw_id(0, b"(foo bar)");
+    let input6 = Slice::with_raw_id(0, b"foo(#)");
+    let input7 = Slice::with_raw_id(0, b"Bar");
+    let input8 = Slice::with_raw_id(0, b"");
+
+    assert_eq!(
+        Atom::parse(input1),
+        Ok((
+            Atom::Fact(Fact {
+                ident: Ident { value: "qux".into(), loc: Loc::encapsulate_range(0, ..3) },
+                args:  Some(FactArgs {
+                    args: Parens {
+                        open:    ParensOpen(Loc::encapsulate_range(0, 3..4)),
+                        content: Punctuated::new(),
+                        close:   ParensClose(Loc::encapsulate_range(0, 4..5)),
+                    },
+                }),
+            }),
+            input1.slice(5..)
+        ))
+    );
+    assert_eq!(
+        Atom::parse(input2),
+        Ok((
+            Atom::Fact(Fact {
+                ident: Ident { value: "qux".into(), loc: Loc::encapsulate_range(0, ..3) },
+                args:  Some(FactArgs {
+                    args: Parens {
+                        open:    ParensOpen(Loc::encapsulate_range(0, 3..4)),
+                        content: punct![Atom::Fact(Fact { ident: Ident { value: "foo".into(), loc: Loc::encapsulate_range(0, 5..7) }, args: None })],
+                        close:   ParensClose(Loc::encapsulate_range(0, 7..8)),
+                    },
+                }),
+            }),
+            input2.slice(8..)
+        ))
+    );
+    assert_eq!(
+        Atom::parse(input3),
+        Ok((
+            Atom::Fact(Fact {
+                ident: Ident { value: "qux".into(), loc: Loc::encapsulate_range(0, ..3) },
+                args:  Some(FactArgs {
+                    args: Parens {
+                        open:    ParensOpen(Loc::encapsulate_range(0, 3..4)),
+                        content: punct![
+                            Atom::Var(Ident { value: "Bar".into(), loc: Loc::encapsulate_range(0, 5..7) }),
+                            Comma(Loc::encapsulate_range(0, 7..8)),
+                            Atom::Fact(Fact { ident: Ident { value: "baz".into(), loc: Loc::encapsulate_range(0, 9..12) }, args: None })
+                        ],
+                        close:   ParensClose(Loc::encapsulate_range(0, 12..13)),
+                    },
+                }),
+            }),
+            input3.slice(13..)
+        ))
+    );
+    assert_eq!(
+        Atom::parse(input4),
+        Ok((Atom::Fact(Fact { ident: Ident { value: "foo".into(), loc: Loc::encapsulate_range(0, ..3) }, args: None }), input4.slice(3..)))
+    );
+    assert_eq!(
+        Atom::parse(input5),
+        Err(NibbleError::Unmatched(
+            BranchFormatter2(
+                SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
+                "a literal matching the regex \"^[A-Z][a-zA-Z0-9]+\""
+            ),
+            Loc::encapsulate_range(0, ..0)
+        ))
+    );
+    assert_eq!(
+        Atom::parse(input6),
+        Err(NibbleError::Error(Error2::Parser1(Error2::Parser2(DynError(Box::new(Error3::<Infallible, Infallible, _>::Parser3(CutError(
+            NibbleError::<_, Infallible>::Unmatched("\")\"", Loc::encapsulate_range(0, 4..5))
+        ))))))))
+    );
+    assert_eq!(Atom::parse(input7), Ok((Atom::Var(Ident { value: "Bar".into(), loc: Loc::encapsulate_range(0, ..3) }), input7.slice(3..))));
+    assert_eq!(
+        Atom::parse(input8),
+        Err(NibbleError::NotEnough(
+            BranchFormatter2(
+                SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
+                "a literal matching the regex \"^[A-Z][a-zA-Z0-9]+\""
+            ),
+            Needed::AtLeast(1),
+            Loc::encapsulate_range(0, 0..0)
+        ))
+    );
+}
 
 #[test]
 fn test_parse_fact() {
@@ -95,16 +192,19 @@ fn test_parse_fact() {
     );
     assert_eq!(
         Fact::parse(input6),
-        Err(NibbleError::Unmatched(
-            SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
+        Err(NibbleError::Error(Error2::Parser2(DynError(Box::new(Error3::<Infallible, Infallible, _>::Parser3(CutError(NibbleError::<
+            _,
+            Infallible,
+        >::Unmatched(
+            "\")\"",
             Loc::encapsulate_range(0, 4..5)
-        ))
+        ))))))))
     );
     assert_eq!(
         Fact::parse(input7),
         Err(NibbleError::Unmatched(
             SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
-            Loc::encapsulate_range(0, ..1)
+            Loc::encapsulate_range(0, 0..0)
         ))
     );
     assert_eq!(
@@ -112,7 +212,7 @@ fn test_parse_fact() {
         Err(NibbleError::NotEnough(
             SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
             Needed::AtLeast(1),
-            Loc::encapsulate_range(0, ..1)
+            Loc::encapsulate_range(0, 0..0)
         ))
     );
 }
@@ -171,8 +271,20 @@ fn test_parse_fact_args() {
         ))
     );
     assert_eq!(FactArgs::parse(input4), Err(NibbleError::Unmatched("arguments to a fact", Loc::encapsulate_range(0, ..1))));
-    assert_eq!(FactArgs::parse(input5), Err(NibbleError::Unmatched("arguments to a fact", Loc::encapsulate_range(0, 5..6))));
-    assert_eq!(FactArgs::parse(input6), Err(NibbleError::Unmatched("arguments to a fact", Loc::encapsulate_range(0, 1..2))));
+    assert_eq!(
+        FactArgs::parse(input5),
+        Err(NibbleError::Error(DynError(Box::new(Error3::<Infallible, Infallible, _>::Parser3(CutError(NibbleError::<_, Infallible>::Unmatched(
+            "\")\"",
+            Loc::encapsulate_range(0, 5..6)
+        )))))))
+    );
+    assert_eq!(
+        FactArgs::parse(input6),
+        Err(NibbleError::Error(DynError(Box::new(Error3::<Infallible, Infallible, _>::Parser3(CutError(NibbleError::<_, Infallible>::Unmatched(
+            "\")\"",
+            Loc::encapsulate_range(0, 1..2)
+        )))))))
+    );
     assert_eq!(FactArgs::parse(input7), Err(NibbleError::NotEnough("arguments to a fact", Needed::Bounded(1, 1), Loc::encapsulate_range(0, ()))));
 }
 
