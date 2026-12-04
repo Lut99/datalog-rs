@@ -13,9 +13,11 @@
 //
 
 // Imports
+use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FResult};
 use std::ops::{Deref, DerefMut};
 
+use ast_toolkit2::diag::Diagnostic;
 pub use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::Located;
 use ast_toolkit2::nibble::Parsable;
@@ -29,6 +31,21 @@ use ast_toolkit2::visit::{Visit, VisitMut};
 pub use datalog_macros::datalog;
 
 
+/***** ERRORS *****/
+/// Generic syntax error for when we just failed to parse.
+#[derive(Debug, Diagnostic, Eq, PartialEq)]
+#[diag(error, loc)]
+pub struct SyntaxError(pub Loc);
+impl Display for SyntaxError {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> FResult { write!(f, "Syntax error") }
+}
+impl Error for SyntaxError {}
+
+
+
+
+
 /***** LIBRARY *****/
 /// The root node that specifies a policy.
 ///
@@ -37,7 +54,8 @@ pub use datalog_macros::datalog;
 /// foo :- bar, baz(quz).
 /// foo.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
 #[loc(all)]
 pub struct Spec {
     /// The list of rules in this program.
@@ -63,7 +81,8 @@ impl Display for Spec {
 /// foo :- bar, baz(quz).
 /// foo.
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
 #[loc(all)]
 pub struct Rule {
     /// A list of consequents (i.e., instances produced by this rule).
@@ -129,7 +148,8 @@ impl Display for Rule {
 /// ```plain
 /// :- foo, bar(baz)
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
 #[loc(all)]
 pub struct RuleBody {
     /// The arrow token.
@@ -179,7 +199,8 @@ impl Display for RuleBody {
 /// foo(bar)
 /// not foo
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
 #[loc(all)]
 pub enum Literal {
     /// Non-negated atom.
@@ -251,7 +272,8 @@ impl Display for Literal {
 /// not foo
 /// not foo(bar)
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Node, Located, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Node, Located, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
 #[loc(all)]
 pub struct NegAtom {
     /// The not-token.
@@ -277,7 +299,8 @@ impl Display for NegAtom {
 /// foo(bar, Baz)
 /// Bar
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
 pub enum Atom {
     /// It's a Fact.
     ///
@@ -293,7 +316,7 @@ pub enum Atom {
     /// ```plain
     /// Bar
     /// ```
-    Var(Ident),
+    Var(#[cfg_attr(feature = "parser", parse(as = Var))] Ident),
 }
 impl Atom {
     /// Returns whether this atom has any arguments.
@@ -404,7 +427,8 @@ impl Display for Atom {
 /// foo
 /// foo(bar, Baz)
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
 #[loc(all)]
 pub struct Fact {
     /// The identifier itself.
@@ -485,8 +509,9 @@ impl Display for Fact {
 // NOTE: We implement `Clone`, `Debug`, `Eq`, `Hash` and `PartialEq` manually to prevent an endless
 // cycle in deriving that `Punctuated<Atom, Comma>` implements one of those traits (since the
 // question of whether it does depends on `Atom`, which transitively depends on `FactArgs`).
-#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
-#[parse(recursive = "arguments to a fact")]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(recursive = "arguments to a fact"))]
 #[loc(all)]
 pub struct FactArgs {
     /// The parenthesis with the arguments.
@@ -511,14 +536,38 @@ impl Display for FactArgs {
 
 
 
+/// Represents variables.
+///
+/// Does not actually occur in the AST but rather is used to parse identifiers as if they are
+/// variables.
+///
+/// # Syntax
+/// ```plain
+/// Foo
+/// ```
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, PartialOrd, Ord)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace))]
+#[node(lit = "^[A-Z][a-zA-Z0-9]+")]
+pub struct Var {
+    pub value: String,
+    pub loc:   Loc,
+}
+impl From<Var> for Ident {
+    #[inline(always)]
+    fn from(Var { value, loc }: Var) -> Self { Self { value, loc } }
+}
+
 /// Represents identifiers.
 ///
 /// # Syntax
 /// ```plain
 /// foo
 /// ```
-#[derive(Clone, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, PartialOrd, Ord, Visit, VisitMut)]
-#[node(lit = "^[a-z][a-zA-Z][0-9]+")]
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, PartialOrd, Ord, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace))]
+#[node(lit = "^[a-z][a-zA-Z0-9]+")]
 pub struct Ident {
     /// The value of the identifier itself.
     #[visit(skip)]
@@ -545,20 +594,29 @@ impl Display for Ident {
 
 
 // Implement all tokens
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace))]
 #[node(term = "->")]
 pub struct Arrow(pub Loc);
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace))]
 #[node(term = ",")]
 pub struct Comma(pub Loc);
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace))]
 #[node(term = ".")]
 pub struct Dot(pub Loc);
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(sep = "^[a-zA-Z0-9]", whitespace))]
 #[node(term = "not")]
 pub struct Not(pub Loc);
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
 #[loc(all)]
 pub struct Parens<T> {
     pub open:    ParensOpen,
@@ -575,9 +633,13 @@ impl<T> DerefMut for Parens<T> {
     #[inline(always)]
     fn deref_mut(&mut self) -> &mut Self::Target { &mut self.content }
 }
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace))]
 #[node(term = "(")]
 pub struct ParensOpen(pub Loc);
-#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, Parsable, PartialEq, Visit, VisitMut)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace))]
 #[node(term = ")")]
 pub struct ParensClose(pub Loc);

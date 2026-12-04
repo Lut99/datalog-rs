@@ -106,6 +106,7 @@ pub fn make_ir_ground_atom(name: &'static str, args: impl IntoIterator<Item = &'
 }
 
 /// Makes an [`ir::Ident`] conveniently.
+#[cfg(feature = "interpreter")]
 pub fn make_ir_ident(value: &'static str) -> ir::Ident {
     // Make the atom
     ir::Ident::new(value.into(), Loc::new())
