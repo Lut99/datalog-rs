@@ -89,13 +89,13 @@ fn test_parse_literal() {
                 SeqFormatter2(
                     "\"not\"",
                     BranchFormatter2(
-                        SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
-                        "a literal matching the regex \"^[A-Z][a-zA-Z0-9]+\""
+                        SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
+                        "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
                     )
                 ),
                 BranchFormatter2(
-                    SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
-                    "a literal matching the regex \"^[A-Z][a-zA-Z0-9]+\""
+                    SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
+                    "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
                 ),
             ),
             Needed::AtLeast(1),
@@ -169,8 +169,8 @@ fn test_parse_neg_atom() {
             SeqFormatter2(
                 "\"not\"",
                 BranchFormatter2(
-                    SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
-                    "a literal matching the regex \"^[A-Z][a-zA-Z0-9]+\""
+                    SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
+                    "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
                 )
             ),
             Loc::encapsulate_range(0, 0..3)
@@ -182,8 +182,8 @@ fn test_parse_neg_atom() {
             SeqFormatter2(
                 "\"not\"",
                 BranchFormatter2(
-                    SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
-                    "a literal matching the regex \"^[A-Z][a-zA-Z0-9]+\""
+                    SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
+                    "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
                 )
             ),
             Needed::Bounded(3, 3),

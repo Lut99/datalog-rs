@@ -90,8 +90,8 @@ fn test_parse_atom() {
         Atom::parse(input5),
         Err(NibbleError::Unmatched(
             BranchFormatter2(
-                SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
-                "a literal matching the regex \"^[A-Z][a-zA-Z0-9]+\""
+                SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
+                "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
             ),
             Loc::encapsulate_range(0, ..0)
         ))
@@ -107,8 +107,8 @@ fn test_parse_atom() {
         Atom::parse(input8),
         Err(NibbleError::NotEnough(
             BranchFormatter2(
-                SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
-                "a literal matching the regex \"^[A-Z][a-zA-Z0-9]+\""
+                SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
+                "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
             ),
             Needed::AtLeast(1),
             Loc::encapsulate_range(0, 0..0)
@@ -186,7 +186,7 @@ fn test_parse_fact() {
     assert_eq!(
         Fact::parse(input5),
         Err(NibbleError::Unmatched(
-            SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
+            SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
             Loc::encapsulate_range(0, ..0)
         ))
     );
@@ -203,14 +203,14 @@ fn test_parse_fact() {
     assert_eq!(
         Fact::parse(input7),
         Err(NibbleError::Unmatched(
-            SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
+            SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
             Loc::encapsulate_range(0, 0..0)
         ))
     );
     assert_eq!(
         Fact::parse(input8),
         Err(NibbleError::NotEnough(
-            SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", OptionFormatter("arguments to a fact")),
+            SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
             Needed::AtLeast(1),
             Loc::encapsulate_range(0, 0..0)
         ))
@@ -299,16 +299,16 @@ fn test_parse_ident() {
     assert_eq!(Ident::parse(input1), Ok((Ident { value: "foo".into(), loc: Loc::encapsulate_range(0, ..3) }, input1.slice(3..))));
     assert_eq!(
         Ident::parse(input2),
-        Err(NibbleError::Unmatched("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", Loc::encapsulate_range(0, ())))
+        Err(NibbleError::Unmatched("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", Loc::encapsulate_range(0, ())))
     );
     assert_eq!(Ident::parse(input3), Ok((Ident { value: "baz".into(), loc: Loc::encapsulate_range(0, 3..6) }, input3.slice(6..))));
     assert_eq!(
         Ident::parse(input4),
-        Err(NibbleError::Unmatched("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", Loc::encapsulate_range(0, ())))
+        Err(NibbleError::Unmatched("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", Loc::encapsulate_range(0, ())))
     );
     assert_eq!(
         Ident::parse(input5),
-        Err(NibbleError::NotEnough("a literal matching the regex \"^[a-z][a-zA-Z0-9]+\"", Needed::AtLeast(1), Loc::encapsulate_range(0, ())))
+        Err(NibbleError::NotEnough("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", Needed::AtLeast(1), Loc::encapsulate_range(0, ())))
     );
 }
 
@@ -320,12 +320,12 @@ fn test_parse_var() {
     let input4 = Slice::with_raw_id(0, b"()");
     let input5 = Slice::with_raw_id(0, b"");
 
-    assert_eq!(Var::parse(input1), Err(NibbleError::Unmatched("a literal matching the regex \"^[A-Z][a-zA-Z0-9]+\"", Loc::encapsulate_range(0, ()))));
+    assert_eq!(Var::parse(input1), Err(NibbleError::Unmatched("a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\"", Loc::encapsulate_range(0, ()))));
     assert_eq!(Var::parse(input2), Ok((Var { value: "Bar".into(), loc: Loc::encapsulate_range(0, ..3) }, input2.slice(3..))));
     assert_eq!(Var::parse(input3), Ok((Var { value: "Baz".into(), loc: Loc::encapsulate_range(0, 3..6) }, input3.slice(6..))));
-    assert_eq!(Var::parse(input4), Err(NibbleError::Unmatched("a literal matching the regex \"^[A-Z][a-zA-Z0-9]+\"", Loc::encapsulate_range(0, ()))));
+    assert_eq!(Var::parse(input4), Err(NibbleError::Unmatched("a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\"", Loc::encapsulate_range(0, ()))));
     assert_eq!(
         Var::parse(input5),
-        Err(NibbleError::NotEnough("a literal matching the regex \"^[A-Z][a-zA-Z0-9]+\"", Needed::AtLeast(1), Loc::encapsulate_range(0, ())))
+        Err(NibbleError::NotEnough("a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\"", Needed::AtLeast(1), Loc::encapsulate_range(0, ())))
     );
 }

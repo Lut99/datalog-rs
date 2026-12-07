@@ -155,7 +155,6 @@ pub struct RuleBody {
     /// The arrow token.
     pub arrow_token: Arrow,
     /// The list of antecedents.
-    #[cfg_attr(feature = "parser", parse(cut))]
     pub antecedents: Punctuated<Literal, Comma>,
 }
 impl RuleBody {
@@ -550,8 +549,8 @@ impl Display for FactArgs {
 /// ```
 #[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, PartialOrd, Ord)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace))]
-#[node(lit = "^[A-Z][a-zA-Z0-9]+")]
+#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[node(lit = "^[A-Z][a-zA-Z0-9_]*")]
 pub struct Var {
     pub value: String,
     pub loc:   Loc,
@@ -569,8 +568,8 @@ impl From<Var> for Ident {
 /// ```
 #[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, PartialOrd, Ord, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace))]
-#[node(lit = "^[a-z][a-zA-Z0-9]+")]
+#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[node(lit = "^[a-z][a-zA-Z0-9_]*")]
 pub struct Ident {
     /// The value of the identifier itself.
     #[visit(skip)]
@@ -599,22 +598,22 @@ impl Display for Ident {
 // Implement all tokens
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace))]
+#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(term = ":-")]
 pub struct Arrow(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace))]
+#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(term = ",")]
 pub struct Comma(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace))]
+#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(term = ".")]
 pub struct Dot(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(sep = "^[a-zA-Z0-9]", whitespace))]
+#[cfg_attr(feature = "parser", parse(sep = "^[a-zA-Z0-9_]", whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(term = "not")]
 pub struct Not(pub Loc);
 

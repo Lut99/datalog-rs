@@ -194,6 +194,7 @@ impl Display for PostulationOp {
 #[loc(all)]
 pub struct Transition {
     /// The identifier of the transition.
+    #[cfg_attr(feature = "parser", parse(as = TransIdent))]
     pub ident: Ident,
     /// The posulations nested inside.
     pub postulations: Curly<Vec<Postulation>>,
@@ -239,6 +240,7 @@ pub struct Trigger {
     /// The exclamation mark.
     pub exclaim_token: Exclaim,
     /// The list of transition identifiers triggered.
+    #[cfg_attr(feature = "parser", parse(as = Curly<Vec<TransIdent>>))]
     pub idents: Curly<Vec<Ident>>,
     /// The dot token at the end.
     pub dot: Dot,
@@ -266,19 +268,46 @@ impl Display for Trigger {
 
 
 
+/// Represents phase identifiers.
+///
+/// Does not actually occur in the AST but rather is used to parse identifiers as if they are
+/// transition identifiers.
+///
+/// # Syntax
+/// ```plain
+/// Foo
+/// ```
+#[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, PartialOrd, Ord)]
+#[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[node(lit = "^#[a-zA-Z0-9_]*")]
+pub struct TransIdent {
+    pub value: String,
+    pub loc:   Loc,
+}
+impl From<TransIdent> for Ident {
+    #[inline(always)]
+    fn from(TransIdent { value, loc }: TransIdent) -> Self { Self { value, loc } }
+}
+
+
+
 
 
 /***** TOKENS *****/
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(term = "+")]
 pub struct Add(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(term = "~")]
 pub struct Squiggly(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(term = "!")]
 pub struct Exclaim(pub Loc);
 
@@ -300,11 +329,19 @@ impl<T> DerefMut for Curly<T> {
     #[inline(always)]
     fn deref_mut(&mut self) -> &mut Self::Target { &mut self.content }
 }
+impl From<Curly<Vec<TransIdent>>> for Curly<Vec<Ident>> {
+    #[inline]
+    fn from(Curly { open, content, close }: Curly<Vec<TransIdent>>) -> Self {
+        Self { open, content: content.into_iter().map(Ident::from).collect(), close }
+    }
+}
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(term = "{")]
 pub struct CurlyOpen(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
+#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(term = "}")]
 pub struct CurlyClose(pub Loc);

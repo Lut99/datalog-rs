@@ -106,12 +106,11 @@ fn main() {
             let (file_spec, rem) = match Spec::parse(source.cached_slice()) {
                 Ok(spec) => spec,
                 Err(err) => {
-                    error!("{err}");
-                    error!("Syntax error while parsing input file {:?} (see output above)", source.name());
+                    print!("{}", err.into_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
                     std::process::exit(1);
                 },
             };
-            if !rem.is_empty() {
+            if !rem.pop_whitespace().is_empty() {
                 print!("{}", SyntaxError(rem.error_loc()).into_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
                 std::process::exit(1);
             }
@@ -141,12 +140,11 @@ fn main() {
             let (file_spec, rem) = match TransitionSpec::parse(source.cached_slice()) {
                 Ok(spec) => spec,
                 Err(err) => {
-                    error!("{err}");
-                    error!("Syntax error while parsing input file {:?} (see output above)", source.name());
+                    print!("{}", err.into_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
                     std::process::exit(1);
                 },
             };
-            if !rem.is_empty() {
+            if !rem.pop_whitespace().is_empty() {
                 print!("{}", SyntaxError(rem.error_loc()).into_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
                 std::process::exit(1);
             }
