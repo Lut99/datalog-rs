@@ -12,7 +12,10 @@
 //!   Implements a real-life $Datalog^\neg$ interpreter.
 //
 
+use std::fmt::Display;
+use std::io::Write;
 use std::path::PathBuf;
+use std::time::Instant;
 
 use ast_toolkit2::diag::renderers::Utf8Renderer;
 use ast_toolkit2::diag::{Diagnostic as _, Theme};
@@ -37,6 +40,34 @@ pub const MAX_FILES: usize = 64;
 
 
 
+/***** HELPERS *****/
+struct Profile<W>(Option<W>);
+
+impl Profile<Box<dyn Write>> {
+    /// Constructor for the Profile.
+    fn from_arg(profile: Option<Option<String>>) -> Result<Self, std::io::Error> {
+        if let Some(file) = profile.and_then(|path| if path.is_some() { path } else { Some("-".to_string()) }) {
+            if file == "-" { Ok(Self(Some(Box::new(std::io::stdout())))) } else { Ok(Self(Some(Box::new(std::fs::File::open(&file)?)))) }
+        } else {
+            Ok(Self(None))
+        }
+    }
+}
+impl<W: Write> Profile<W> {
+    fn time<R>(&mut self, what: impl Display, f: impl FnOnce() -> R) -> R {
+        let Some(writer) = &mut self.0 else { return f() };
+
+        let start = Instant::now();
+        let res = f();
+        writeln!(writer, "{what}: {}ms", start.elapsed().as_millis()).unwrap();
+        res
+    }
+}
+
+
+
+
+
 /***** ARGUMENTS *****/
 /// Defines arguments to the interpreter.
 #[derive(Debug, Parser)]
@@ -45,9 +76,14 @@ pub struct Arguments {
     #[clap(long, global = true)]
     debug: bool,
 
+    /// If given, writes internal profile timings to stdout.
+    ///
+    /// Use `-` to refer to stdout.
+    #[clap(short, long)]
+    profile: Option<Option<String>>,
     /// The path(s) to the file(s) to interpret. If more than one is given, they are interpreted as if they are one large file concatenated.
     #[clap(name = "PATHS")]
-    paths: Vec<PathBuf>,
+    paths:   Vec<PathBuf>,
 }
 
 
@@ -64,6 +100,15 @@ fn main() {
         eprintln!("WARNING: Failed to setup logger: {err} (no logging for this session)");
     }
     info!("datalog {} - v{}", env!("CARGO_BIN_NAME"), env!("CARGO_PKG_VERSION"));
+
+    // Setup the profiler
+    let mut prof = match Profile::from_arg(args.profile) {
+        Ok(prof) => prof,
+        Err(err) => {
+            error!("Failed to setup profiler: {err}");
+            std::process::exit(1);
+        },
+    };
 
     // Early quit if no files are given
     if args.paths.is_empty() {
@@ -83,17 +128,20 @@ fn main() {
     for path in &args.paths {
         // Both open and load the file
         debug!("Reading input file '{}'...", path.display());
-        let source = match sources.add_file(path.display().to_string(), &path) {
-            Ok(id) => id,
-            Err(err) => {
-                error!("{}", toplevel!(("Failed to open input file '{}'", path.display()), err));
+
+        prof.time(format!("loading {path:?}"), || {
+            let source = match sources.add_file(path.display().to_string(), &path) {
+                Ok(id) => id,
+                Err(err) => {
+                    error!("{}", toplevel!(("Failed to open input file '{}'", path.display()), err));
+                    std::process::exit(1);
+                },
+            };
+            if let Err(err) = source.load(..) {
+                error!("{}", toplevel!(("Failed to load input file '{}'", path.display()), err));
                 std::process::exit(1);
-            },
-        };
-        if let Err(err) = source.load(..) {
-            error!("{}", toplevel!(("Failed to load input file '{}'", path.display()), err));
-            std::process::exit(1);
-        };
+            };
+        });
     }
     debug!("Loaded {} file(s)", sources.len());
 
@@ -103,7 +151,7 @@ fn main() {
         let mut spec = Spec { rules: Vec::new() };
         for source in &sources {
             debug!("Parsing file {:?}...", source.name());
-            let (file_spec, rem) = match Spec::parse(source.cached_slice()) {
+            let (file_spec, rem) = match prof.time(format!("parsing {:?}", source.name()), || Spec::parse(source.cached_slice())) {
                 Ok(spec) => spec,
                 Err(err) => {
                     print!("{}", err.into_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
@@ -137,7 +185,7 @@ fn main() {
         let mut spec: TransitionSpec = TransitionSpec { phrases: Vec::new() };
         for source in &sources {
             debug!("Parsing file {:?}...", source.name());
-            let (file_spec, rem) = match TransitionSpec::parse(source.cached_slice()) {
+            let (file_spec, rem) = match prof.time(format!("parsing {:?}", source.name()), || TransitionSpec::parse(source.cached_slice())) {
                 Ok(spec) => spec,
                 Err(err) => {
                     print!("{}", err.into_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
@@ -155,7 +203,7 @@ fn main() {
 
         // Alright, now interpret the file
         debug!("Running interpretation of {} phrases...", spec.phrases.len());
-        let effects: Vec<Effect> = match spec.run() {
+        let effects: Vec<Effect> = match prof.time("run", || spec.run()) {
             Ok((_, effects)) => effects,
             Err(err) => {
                 error!("Failed to run interpretation: {err}");
