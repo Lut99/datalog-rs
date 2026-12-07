@@ -59,7 +59,7 @@ impl<W: Write> Profile<W> {
 
         let start = Instant::now();
         let res = f();
-        writeln!(writer, "{what}: {}ms", start.elapsed().as_millis()).unwrap();
+        writeln!(writer, "{what}: {}us", start.elapsed().as_micros()).unwrap();
         res
     }
 }
