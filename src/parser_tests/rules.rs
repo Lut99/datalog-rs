@@ -7,8 +7,8 @@
 
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::nibble::error::{Needed, NibbleError};
-use ast_toolkit2::nibble::impls::option::OptionFormatter;
 use ast_toolkit2::nibble::macros::seqs::*;
+use ast_toolkit2::nibble::parsers::option::OptionFormatter;
 use ast_toolkit2::nibble::{Parsable as _, Slice};
 use ast_toolkit2::punct::nibble::PunctFormatter;
 use ast_toolkit2::punct::{Punctuated, punct};
@@ -113,28 +113,16 @@ fn test_rule() {
         Rule::parse(input6),
         Err(NibbleError::NotEnough(
             SeqFormatter3(
-                PunctFormatter(
-                    BranchFormatter2(
-                        SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                        "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                    ),
-                    "\",\""
-                ),
+                PunctFormatter(BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable"), "\",\""),
                 OptionFormatter(SeqFormatter2(
                     "\":-\"",
                     PunctFormatter(
                         BranchFormatter2(
                             SeqFormatter2(
                                 "\"not\"",
-                                BranchFormatter2(
-                                    SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                                    "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                                )
+                                BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable")
                             ),
-                            BranchFormatter2(
-                                SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                                "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                            )
+                            BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable")
                         ),
                         "\",\""
                     )
@@ -149,28 +137,16 @@ fn test_rule() {
         Rule::parse(input7),
         Err(NibbleError::NotEnough(
             SeqFormatter3(
-                PunctFormatter(
-                    BranchFormatter2(
-                        SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                        "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                    ),
-                    "\",\""
-                ),
+                PunctFormatter(BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable"), "\",\""),
                 OptionFormatter(SeqFormatter2(
                     "\":-\"",
                     PunctFormatter(
                         BranchFormatter2(
                             SeqFormatter2(
                                 "\"not\"",
-                                BranchFormatter2(
-                                    SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                                    "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                                )
+                                BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable")
                             ),
-                            BranchFormatter2(
-                                SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                                "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                            )
+                            BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable")
                         ),
                         "\",\""
                     )
@@ -251,15 +227,9 @@ fn test_rule_body() {
                     BranchFormatter2(
                         SeqFormatter2(
                             "\"not\"",
-                            BranchFormatter2(
-                                SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                                "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                            )
+                            BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable")
                         ),
-                        BranchFormatter2(
-                            SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                            "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                        )
+                        BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable")
                     ),
                     "\",\""
                 )
@@ -280,15 +250,9 @@ fn test_rule_body() {
                     BranchFormatter2(
                         SeqFormatter2(
                             "\"not\"",
-                            BranchFormatter2(
-                                SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                                "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                            )
+                            BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable")
                         ),
-                        BranchFormatter2(
-                            SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                            "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                        )
+                        BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable")
                     ),
                     "\",\""
                 )

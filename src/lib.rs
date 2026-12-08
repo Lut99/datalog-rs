@@ -20,6 +20,8 @@ pub mod interpreter;
 #[cfg(feature = "ir")]
 pub mod ir;
 mod log;
+#[cfg(feature = "parser")]
+mod parser;
 #[cfg(all(test, feature = "parser"))]
 mod parser_tests;
 // #[cfg(feature = "parser")]

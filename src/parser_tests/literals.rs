@@ -7,8 +7,8 @@
 
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::nibble::error::Needed;
-use ast_toolkit2::nibble::impls::option::OptionFormatter;
 use ast_toolkit2::nibble::macros::seqs::*;
+use ast_toolkit2::nibble::parsers::option::OptionFormatter;
 use ast_toolkit2::nibble::{NibbleError, Parsable as _, Slice};
 use ast_toolkit2::punct::{Punctuated, punct};
 
@@ -86,17 +86,8 @@ fn test_parse_literal() {
         Literal::parse(input5),
         Err(NibbleError::NotEnough(
             BranchFormatter2(
-                SeqFormatter2(
-                    "\"not\"",
-                    BranchFormatter2(
-                        SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                        "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                    )
-                ),
-                BranchFormatter2(
-                    SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                    "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                ),
+                SeqFormatter2("\"not\"", BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable")),
+                BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable"),
             ),
             Needed::AtLeast(1),
             Loc::encapsulate_range(0, 0..0)
@@ -166,26 +157,14 @@ fn test_parse_neg_atom() {
     assert_eq!(
         NegAtom::parse(input4),
         Err(NibbleError::Unmatched(
-            SeqFormatter2(
-                "\"not\"",
-                BranchFormatter2(
-                    SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                    "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                )
-            ),
+            SeqFormatter2("\"not\"", BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable")),
             Loc::encapsulate_range(0, 0..3)
         ))
     );
     assert_eq!(
         NegAtom::parse(input5),
         Err(NibbleError::NotEnough(
-            SeqFormatter2(
-                "\"not\"",
-                BranchFormatter2(
-                    SeqFormatter2("a literal matching the regex \"^[a-z][a-zA-Z0-9]*\"", OptionFormatter("arguments to a fact")),
-                    "a literal matching the regex \"^[A-Z][a-zA-Z0-9]*\""
-                )
-            ),
+            SeqFormatter2("\"not\"", BranchFormatter2(SeqFormatter2("an identifier", OptionFormatter("arguments to a fact")), "a variable")),
             Needed::Bounded(3, 3),
             Loc::encapsulate_range(0, 0..0)
         ))

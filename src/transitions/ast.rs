@@ -16,12 +16,13 @@ use std::fmt::{Display, Formatter, Result as FResult};
 use std::ops::{Deref, DerefMut};
 
 use ast_toolkit2::loc::{Loc, Located};
+#[cfg(feature = "parser")]
 use ast_toolkit2::nibble::Parsable;
 use ast_toolkit2::punct::Punctuated;
 use ast_toolkit2::tree::Node;
 use ast_toolkit2::visit::{Visit, VisitMut};
 
-use crate::ast::{Atom, Comma, Dot, Ident, Literal, Rule, RuleBody};
+use crate::ast::{Atom, Comma, Dot, Ident, Literal, Rule, RuleBody, Whitespace};
 use crate::ir;
 
 
@@ -278,8 +279,6 @@ impl Display for Trigger {
 /// Foo
 /// ```
 #[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, PartialOrd, Ord)]
-#[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(lit = "^#[a-zA-Z0-9_]*")]
 pub struct TransIdent {
     pub value: String,
@@ -297,17 +296,17 @@ impl From<TransIdent> for Ident {
 /***** TOKENS *****/
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[cfg_attr(feature = "parser", parse(whitespace = Whitespace))]
 #[node(term = "+")]
 pub struct Add(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[cfg_attr(feature = "parser", parse(whitespace = Whitespace))]
 #[node(term = "~")]
 pub struct Squiggly(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[cfg_attr(feature = "parser", parse(whitespace = Whitespace))]
 #[node(term = "!")]
 pub struct Exclaim(pub Loc);
 
@@ -316,6 +315,7 @@ pub struct Exclaim(pub Loc);
 #[loc(all)]
 pub struct Curly<T> {
     pub open:    CurlyOpen,
+    #[cfg_attr(feature = "parser", parse(cut))]
     pub content: T,
     pub close:   CurlyClose,
 }
@@ -337,11 +337,11 @@ impl From<Curly<Vec<TransIdent>>> for Curly<Vec<Ident>> {
 }
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[cfg_attr(feature = "parser", parse(whitespace = Whitespace))]
 #[node(term = "{")]
 pub struct CurlyOpen(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[cfg_attr(feature = "parser", parse(whitespace = Whitespace))]
 #[node(term = "}")]
 pub struct CurlyClose(pub Loc);

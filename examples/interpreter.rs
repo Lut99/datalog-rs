@@ -154,12 +154,12 @@ fn main() {
             let (file_spec, rem) = match prof.time(format!("parsing {:?}", source.name()), || Spec::parse(source.cached_slice())) {
                 Ok(spec) => spec,
                 Err(err) => {
-                    print!("{}", err.into_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
+                    print!("{}", err.as_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
                     std::process::exit(1);
                 },
             };
             if !rem.pop_whitespace().is_empty() {
-                print!("{}", SyntaxError(rem.error_loc()).into_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
+                print!("{}", SyntaxError(rem.error_loc()).as_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
                 std::process::exit(1);
             }
 
@@ -169,8 +169,8 @@ fn main() {
 
         // Alright, now interpret the file
         debug!("Running interpretation of {} rules...", spec.rules.len());
-        let kb: KnowledgeBase = match spec.compile() {
-            Ok(spec) => spec.alternating_fixpoint(),
+        let kb: KnowledgeBase = match prof.time("compile", || spec.compile()) {
+            Ok(spec) => prof.time("run", || spec.alternating_fixpoint()),
             Err(err) => {
                 error!("Failed to compile spec: {err}");
                 std::process::exit(1);
@@ -188,12 +188,12 @@ fn main() {
             let (file_spec, rem) = match prof.time(format!("parsing {:?}", source.name()), || TransitionSpec::parse(source.cached_slice())) {
                 Ok(spec) => spec,
                 Err(err) => {
-                    print!("{}", err.into_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
+                    print!("{}", err.as_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
                     std::process::exit(1);
                 },
             };
             if !rem.pop_whitespace().is_empty() {
-                print!("{}", SyntaxError(rem.error_loc()).into_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
+                print!("{}", SyntaxError(rem.error_loc()).as_diag().with_theme(Theme::COLOR).display(Utf8Renderer::new(100, &sources)));
                 std::process::exit(1);
             }
 

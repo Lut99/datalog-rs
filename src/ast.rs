@@ -20,6 +20,7 @@ use std::ops::{Deref, DerefMut};
 use ast_toolkit2::diag::Diagnostic;
 pub use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::Located;
+#[cfg(feature = "parser")]
 use ast_toolkit2::nibble::Parsable;
 pub use ast_toolkit2::punct::Punctuated;
 #[cfg(feature = "macros")]
@@ -548,8 +549,6 @@ impl Display for FactArgs {
 /// Foo
 /// ```
 #[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, PartialOrd, Ord)]
-#[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(lit = "^[A-Z][a-zA-Z0-9_]*")]
 pub struct Var {
     pub value: String,
@@ -567,8 +566,6 @@ impl From<Var> for Ident {
 /// foo
 /// ```
 #[derive(Clone, Debug, Eq, Hash, Located, Node, PartialEq, PartialOrd, Ord, Visit, VisitMut)]
-#[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
 #[node(lit = "^[a-z][a-zA-Z0-9_]*")]
 pub struct Ident {
     /// The value of the identifier itself.
@@ -598,22 +595,22 @@ impl Display for Ident {
 // Implement all tokens
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[cfg_attr(feature = "parser", parse(whitespace = Whitespace))]
 #[node(term = ":-")]
 pub struct Arrow(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[cfg_attr(feature = "parser", parse(whitespace = Whitespace))]
 #[node(term = ",")]
 pub struct Comma(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[cfg_attr(feature = "parser", parse(whitespace = Whitespace))]
 #[node(term = ".")]
 pub struct Dot(pub Loc);
 #[derive(Clone, Copy, Debug, Eq, Hash, Located, Node, PartialEq, Visit, VisitMut)]
 #[cfg_attr(feature = "parser", derive(Parsable))]
-#[cfg_attr(feature = "parser", parse(sep = "^[a-zA-Z0-9_]", whitespace = r"^(\s|//[^\n]*\n)+"))]
+#[cfg_attr(feature = "parser", parse(sep = |&b: &u8| b.is_ascii_alphanumeric(), whitespace = Whitespace))]
 #[node(term = "not")]
 pub struct Not(pub Loc);
 
@@ -646,3 +643,42 @@ pub struct ParensOpen(pub Loc);
 #[cfg_attr(feature = "parser", parse(whitespace))]
 #[node(term = ")")]
 pub struct ParensClose(pub Loc);
+
+
+
+pub struct Whitespace;
+impl Parsable<u8> for Whitespace {
+    type Formatter = &'static str;
+    type Error = !;
+
+    #[inline(always)]
+    fn expects() -> Self::Formatter { "whitespace" }
+
+    #[inline]
+    fn parse(
+        mut input: ast_toolkit2::nibble::Slice<u8>,
+    ) -> Result<(Self, ast_toolkit2::nibble::Slice<u8>), ast_toolkit2::nibble::NibbleError<Self::Formatter, Self::Error>> {
+        let mut did_anything = true;
+        while did_anything {
+            // Pop whitespace
+            let rem = input.pop_whitespace();
+            did_anything = rem.len() < input.len();
+            input = rem;
+
+            // Pop any comments
+            let (head, rem) = input.head_slice(2);
+            if head == b"//" {
+                input = rem;
+                // Pop until we find a newline
+                while let (Some(head), rem) = input.head() {
+                    input = rem;
+                    if head == b'\n' {
+                        break;
+                    }
+                }
+                did_anything = true;
+            }
+        }
+        Ok((Self, input))
+    }
+}
